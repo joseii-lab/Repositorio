@@ -1,0 +1,185 @@
+/**
+ * ============================================================================
+ * docente-revisiones.js - Módulo de Revisión y Dictamen de Proyectos (Docente)
+ * ============================================================================
+ * Proyecto: Repositorio de Proyectos - ITCH / TecNM
+ * Descripción: Administra la carga reactiva del dictamen (estado y observaciones),
+ *              la sincronización de datos con la tabla de proyectos y la actualización
+ *              en tiempo real del estado de revisión sin frameworks externos.
+ * Tecnologías: JavaScript Vanilla (ES6+).
+ * ============================================================================
+ */
+
+// ==========================================
+// LÓGICA DE REVISIONES DOCENTE (ACTIVIDAD 30)
+// ==========================================
+
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const tbody = document.getElementById('tablaRevisiones');
+    if (!tbody) return;
+
+    // 1. Cargar los trabajos que tiene asignados el docente
+    const token = localStorage.getItem('tecnm_token');
+    try {
+        const respuesta = await fetch('http://localhost:3000/api/docente/mis-trabajos', {
+            headers: { 'Authorization': token ? `Bearer ${token}` : '' }
+        });
+        
+        const datos = await respuesta.json();
+        if (!respuesta.ok) throw new Error(datos.mensaje);
+
+        tbody.innerHTML = '';
+
+        if (datos.trabajos.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;">No tienes trabajos asignados para revisar.</td></tr>';
+            return;
+        }
+
+        // 2. Crear las filas
+        datos.trabajos.forEach(trabajo => {
+            const fecha = new Date(trabajo.fechaCreacion).getFullYear(); // Solo el año
+            let claseEstado = 'status-review'; // Clase por defecto (En revisión)
+            
+            if (trabajo.estadoRevision === 'Aprobado') claseEstado = 'status-approved';
+            if (trabajo.estadoRevision === 'Rechazado') claseEstado = 'status-rejected';
+
+            const tr = document.createElement('tr');
+            
+            const departamentoReal = trabajo.departamento || '';
+            const deptoTexto = departamentoReal || 'N/A';
+            const matriculaReal = trabajo.matriculas ? trabajo.matriculas : 'N/A';
+            const asesorReal = datos.asesor ? datos.asesor : (trabajo.asesor || 'N/A');
+
+            // Llenamos los data-* para el panel derecho
+            tr.setAttribute('data-id', trabajo.idTrabajo); // ¡Importante para guardar la revisión!
+            tr.setAttribute('data-titulo', trabajo.titulo);
+            tr.setAttribute('data-autor', trabajo.autores || 'Sin autor');
+            tr.setAttribute('data-matricula', matriculaReal);
+            tr.setAttribute('data-depto', deptoTexto);
+            tr.setAttribute('data-anio', fecha);
+            tr.setAttribute('data-asesor', asesorReal);
+            tr.setAttribute('data-descripcion', trabajo.resumen || 'Sin descripción.');
+            tr.setAttribute('data-archivo', trabajo.archivoNombre || 'Sin archivo');
+            tr.setAttribute('data-archivo-size', 'N/A');
+            tr.setAttribute('data-estado', trabajo.estadoRevision);
+            tr.setAttribute('data-estado-clase', claseEstado);
+            tr.setAttribute('data-observaciones', trabajo.ultimasObservaciones || '');
+
+            tr.innerHTML = `
+                <td class="td-titulo">${trabajo.titulo}</td>
+                <td>${trabajo.autores || 'N/A'}</td>
+                <td>${deptoTexto}</td>
+                <td>${fecha}</td>
+                <td><span class="status-pill ${claseEstado}">${trabajo.estadoRevision}</span></td>
+            `;
+
+            tbody.appendChild(tr);
+        });
+
+        // 3. Activar la lógica de clics (para el panel)
+        configurarPanelRevisiones();
+
+    } catch (error) {
+        console.error("Error al cargar revisiones:", error);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:red;">Error: ${error.message}</td></tr>`;
+    }
+});
+
+// Función para abrir el panel, llenar los datos y guardar
+function configurarPanelRevisiones() {
+    const filas = document.querySelectorAll('#tablaRevisiones tr');
+    const panel = document.getElementById('detailSidebar');
+    const formRevision = document.getElementById('formRevisionDocente');
+    
+    // Botón de cerrar panel
+    document.getElementById('closeDetailBtn').addEventListener('click', () => {
+        panel.classList.remove('open');
+    });
+
+    filas.forEach(fila => {
+        // Al dar clic en una fila, abrimos el panel
+        fila.addEventListener('click', () => {
+            filas.forEach(f => f.classList.remove('selected'));
+            fila.classList.add('selected');
+
+            const datos = fila.dataset;
+            
+            // Llenar los campos del panel con los datos de la fila
+            document.getElementById('detailTitulo').textContent = datos.titulo;
+            document.getElementById('detailAutor').textContent = datos.autor;
+            document.getElementById('detailMatricula').textContent = datos.matricula;
+            document.getElementById('detailDepto').textContent = datos.depto;
+            document.getElementById('detailAnio').textContent = datos.anio;
+            document.getElementById('detailAsesor').textContent = datos.asesor;
+            document.getElementById('detailDescripcion').textContent = datos.descripcion;
+            document.getElementById('detailArchivo').textContent = datos.archivo;
+            
+            // Seleccionar el estado en el <select>
+            document.getElementById('selectEstadoRevision').value = datos.estado;
+            
+            // Poner las observaciones previas (si hay)
+            document.getElementById('observacionesRevision').value = datos.observaciones;
+
+            // Guardamos el ID en el formulario para saber qué trabajo evaluar
+            formRevision.setAttribute('data-idTrabajo', datos.id);
+
+            panel.classList.add('open');
+        });
+    });
+
+    // 4. GUARDAR LA REVISIÓN (El fetch al backend)
+    formRevision.addEventListener('submit', async (e) => {
+        e.preventDefault(); // Evitamos que se recargue la página
+
+        const idTrabajo = formRevision.getAttribute('data-idTrabajo');
+        const nuevoEstado = document.getElementById('selectEstadoRevision').value;
+        const observaciones = document.getElementById('observacionesRevision').value;
+        const btnGuardar = document.getElementById('btnSaveRevision');
+
+        if (!idTrabajo) {
+            alert("Por favor, selecciona un trabajo de la tabla primero.");
+            return;
+        }
+
+        // Validación rápida
+        if (!observaciones.trim()) {
+            alert("Debes escribir observaciones antes de guardar.");
+            return;
+        }
+
+        btnGuardar.textContent = 'Guardando...';
+        btnGuardar.disabled = true;
+
+        try {
+            const token = localStorage.getItem('tecnm_token');
+            const respuesta = await fetch('http://localhost:3000/api/docente/evaluar-trabajo', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': token ? `Bearer ${token}` : ''
+                },
+                body: JSON.stringify({
+                    idTrabajo: parseInt(idTrabajo),
+                    estadoRevision: nuevoEstado,
+                    observaciones: observaciones
+                })
+            });
+
+            const datos = await respuesta.json();
+
+            if (respuesta.ok) {
+                alert('¡Revisión guardada con éxito!');
+                window.location.reload(); // Recargamos para ver la tabla actualizada
+            } else {
+                alert(`Error: ${datos.mensaje}`);
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Error de conexión al guardar la revisión.");
+        } finally {
+            btnGuardar.textContent = 'Guardar revision';
+            btnGuardar.disabled = false;
+        }
+    });
+}

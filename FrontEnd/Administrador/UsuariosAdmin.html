@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Usuarios - Panel de Administrador</title>
+  <link rel="stylesheet" href="UsuariosAdmin.css">
+  <!-- Iconos de Material Symbols (Google Fonts) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO SUPERIOR ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <!-- Escudo oficial TecNM -->
+      <img src="https://6ad41bfe106919c03a90dd1b.imgix.net/sandbox/LogoTEC.png" alt="Logo TecNM" class="tecnm-logo" />
+
+      <div class="header-divider"></div>
+
+      <!-- Título de la aplicación y rol -->
+      <div class="header-titles">
+        <h1 class="header-app-name">Repositorio de proyectos</h1>
+        <span class="header-user-panel">Panel de administrador</span>
+      </div>
+    </div>
+
+    <!-- Menú de Usuario con Dropdown (Derecha) -->
+    <div class="header-right">
+      <div class="header-divider"></div>
+      
+      <div class="user-menu-wrapper">
+        <button type="button" class="user-badge-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" title="Opciones de cuenta">
+          <span class="material-symbols-outlined user-icon">person</span>
+          <span class="user-name">Administrador</span>
+          <span class="material-symbols-outlined caret-icon" id="caretIcon">arrow_drop_down</span>
+        </button>
+
+        <!-- Tarjeta desplegable: Cerrar Sesión -->
+        <div class="user-dropdown-menu" id="userDropdown">
+          <button type="button" class="dropdown-action-btn" id="logoutBtn">
+            <span class="material-symbols-outlined logout-icon">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= LAYOUT PRINCIPAL (3 COLUMNAS) ================= -->
+  <div class="app-body">
+
+    <!-- 1. BARRA LATERAL (SIDEBAR DE ADMINISTRADOR) -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <ul>
+          <li>
+            <a href="administrador.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">home</span>
+              <span class="nav-text">Inicio</span>
+            </a>
+          </li>
+          <li>
+            <a href="TrabajosAdmin.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">inventory_2</span>
+              <span class="nav-text">Trabajos</span>
+            </a>
+          </li>
+          <li>
+            <!-- Ítem activo en esta pantalla -->
+            <a href="UsuariosAdmin.html" class="nav-item active">
+              <span class="material-symbols-outlined nav-icon icon-filled">group</span>
+              <span class="nav-text">Usuarios</span>
+            </a>
+          </li>
+          <li>
+            <a href="RegistrosAdmin.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">assignment</span>
+              <span class="nav-text">Registros</span>
+            </a>
+          </li>
+          <li>
+            <a href="PerfilAdmin.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">person</span>
+              <span class="nav-text">Mi perfil</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- 2. CONTENIDO CENTRAL (BÚSQUEDA CON FILTROS Y TABLA FLUIDA) -->
+    <main class="main-content">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 class="page-title" style="margin: 0;">Usuarios</h2>
+        <button id="btnNuevoUsuario" class="btn-search" style="background-color: #003366; padding: 10px 20px; border-radius: 8px;">
+          <span class="material-symbols-outlined" style="vertical-align: middle;">add</span> Nuevo Usuario
+        </button>
+      </div>
+
+      <!-- Tarjeta de Búsqueda y Filtros de Usuarios -->
+      <section class="search-filter-card">
+        
+        <!-- Fila superior: Input de búsqueda y botón -->
+        <form class="search-top-row" onsubmit="event.preventDefault();">
+          <div class="search-input-pill">
+            <span class="material-symbols-outlined search-icon">search</span>
+            <input 
+              type="text" 
+              class="search-input" 
+              placeholder="Buscar por nombre, correo o matricula" 
+              aria-label="Buscar usuarios"
+            />
+          </div>
+          <button type="submit" class="btn-search">
+            <span class="material-symbols-outlined btn-search-icon">search</span>
+            <span>Buscar</span>
+          </button>
+        </form>
+
+        <!-- Fila inferior: Filtros de Rol, Estado y Fecha de carga -->
+        <div class="filters-row">
+          
+          <!-- Filtro 1: Rol -->
+          <div class="filter-item">
+            <label class="filter-label">Rol</label>
+            <div class="filter-select-pill">
+              <select id="filterRol">
+                <option value="todos">Todos</option>
+                <option value="estudiante">Estudiante</option>
+                <option value="docente">Docente</option>
+                <option value="administrador">Administrador</option>
+              </select>
+              <span class="material-symbols-outlined filter-chevron">expand_more</span>
+            </div>
+          </div>
+
+          <!-- Filtro 2: Estado -->
+          <div class="filter-item">
+            <label class="filter-label">Estado</label>
+            <div class="filter-select-pill">
+              <select id="filterEstado">
+                <option value="todos">Todos</option>
+                <option value="activo">Activo</option>
+                <option value="inactivo">Inactivo</option>
+              </select>
+              <span class="material-symbols-outlined filter-chevron">expand_more</span>
+            </div>
+          </div>
+
+          <!-- Filtro 3: Fecha de carga -->
+          <div class="filter-item">
+            <label class="filter-label">Fecha de carga</label>
+            <div class="filter-select-pill">
+              <select id="filterFecha">
+                <option value="todos">Todos</option>
+                <option value="recientes">Más recientes</option>
+                <option value="antiguos">Más antiguos</option>
+              </select>
+              <span class="material-symbols-outlined filter-chevron">expand_more</span>
+            </div>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- Tabla de Usuarios a todo el ancho -->
+      <section class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="th-nombre">Nombre</th>
+              <th class="th-correo">Correo</th>
+              <th class="th-center">Matricula</th>
+              <th class="th-center">Rol</th>
+              <th class="th-center">Estado</th>
+              <th class="th-center">Fecha de alta</th>
+              <th class="th-center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="tablaUsuarios">
+            <!-- Aquí se cargarán los usuarios -->
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- 3. PANEL LATERAL DERECHO DE DETALLES DE USUARIO (DESPLEGABLE) -->
+    <aside class="detail-sidebar" id="detailSidebar">
+      <div class="detail-header-row">
+        <h3 class="detail-main-title">Detalles de Usuario</h3>
+        <button type="button" class="btn-close-detail" id="closeDetailBtn" title="Cerrar panel">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <hr class="detail-divider">
+
+      <!-- Ficha de Datos en Dos Columnas -->
+      <div class="detail-content">
+        <div class="meta-field">
+          <span class="field-label">Nombre:</span>
+          <span class="field-val" id="detailNombre"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Matricula:</span>
+          <span class="field-val" id="detailMatricula"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Correo:</span>
+          <span class="field-val" id="detailCorreo"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Rol:</span>
+          <span class="field-val" id="detailRol"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Departamento:</span>
+          <span class="field-val" id="detailDepto"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Estado:</span>
+          <span class="field-val" id="detailEstado"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Fecha de alta:</span>
+          <span class="field-val" id="detailFechaAlta"></span>
+        </div>
+
+        <hr class="detail-divider" style="margin-top: 1.5rem;">
+
+        <!-- Botones inferiores: Eliminar y Editar Usuario -->
+        <div class="admin-detail-actions">
+          <button type="button" class="btn-detail-delete" id="btnDeleteUser">Eliminar</button>
+          <button type="button" class="btn-detail-edit" id="btnEditUser">Editar Usuario</button>
+        </div>
+
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- ================= MODAL DE REGISTRO DE NUEVO USUARIO ================= -->
+  <dialog id="modalNuevoUsuario" class="modal-usuario">
+    <div class="modal-header">
+      <h3>Nuevo Usuario Institucional</h3>
+      <button type="button" class="btn-close-modal" id="btnCerrarModalX" title="Cerrar modal">
+        <span class="material-symbols-outlined">close</span>
+      </button>
+    </div>
+    <form id="formNuevoUsuario" class="modal-form">
+      <div class="modal-field">
+        <label for="modalCorreo">Correo Institucional:</label>
+        <input 
+          type="email" 
+          id="modalCorreo" 
+          class="modal-input" 
+          placeholder="ejemplo@chetumal.tecnm.mx" 
+          required 
+        />
+      </div>
+
+      <div class="modal-field">
+        <label for="modalPassword">Contraseña:</label>
+        <input 
+          type="password" 
+          id="modalPassword" 
+          class="modal-input" 
+          placeholder="Mínimo 6 caracteres" 
+          minlength="6" 
+          required 
+        />
+      </div>
+
+      <div class="modal-field">
+        <label for="modalRol">Rol Asignado:</label>
+        <div class="modal-select-wrapper">
+          <select id="modalRol" class="modal-select" required>
+            <option value="" disabled selected>Seleccione un rol</option>
+            <option value="1">Estudiante (ACT-01)</option>
+            <option value="2">Docente (ACT-02)</option>
+            <option value="3">Administrador (ACT-03)</option>
+          </select>
+          <span class="material-symbols-outlined modal-select-chevron">expand_more</span>
+        </div>
+      </div>
+
+      <!-- A. Campos específicos para Estudiantes (idRol = 1) -->
+      <div id="camposEstudiante" style="display: none; flex-direction: column; gap: 1.2rem;">
+        <div class="modal-field">
+          <label for="noControl">Matrícula (No. de Control):</label>
+          <input 
+            type="text" 
+            id="noControl" 
+            class="modal-input" 
+            placeholder="Ej. 20390123" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <label for="nombreEst">Nombre:</label>
+          <input 
+            type="text" 
+            id="nombreEst" 
+            class="modal-input" 
+            placeholder="Nombre(s) del estudiante" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <label for="apellidoEst">Primer Apellido:</label>
+          <input 
+            type="text" 
+            id="apellidoEst" 
+            class="modal-input" 
+            placeholder="Primer apellido del estudiante" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <label for="idCarrera">Carrera:</label>
+          <div class="modal-select-wrapper">
+            <select id="idCarrera" class="modal-select">
+              <option value="" disabled selected>Seleccione una carrera</option>
+              <option value="1">Ingeniería en Sistemas Computacionales (ISC)</option>
+              <option value="2">Ingeniería Civil (ICIV)</option>
+              <option value="3">Licenciatura en Administración (LADM)</option>
+              <option value="4">Ingeniería Electromecánica (IEME)</option>
+            </select>
+            <span class="material-symbols-outlined modal-select-chevron">expand_more</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- B. Campos específicos para Docentes (idRol = 2) -->
+      <div id="camposDocente" style="display: none; flex-direction: column; gap: 1.2rem;">
+        <div class="modal-field">
+          <label for="numeroEmpleadoDocente">Número de Empleado:</label>
+          <input 
+            type="text" 
+            id="numeroEmpleadoDocente" 
+            class="modal-input" 
+            placeholder="Ej. 101" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <label for="nombreDoc">Nombre:</label>
+          <input 
+            type="text" 
+            id="nombreDoc" 
+            class="modal-input" 
+            placeholder="Nombre(s) del docente" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <label for="apellidoDoc">Primer Apellido:</label>
+          <input 
+            type="text" 
+            id="apellidoDoc" 
+            class="modal-input" 
+            placeholder="Primer apellido del docente" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <label for="idDepartamento">Departamento:</label>
+          <div class="modal-select-wrapper">
+            <select id="idDepartamento" class="modal-select">
+              <option value="" disabled selected>Seleccione un departamento</option>
+              <option value="1">Sistemas y Computación</option>
+              <option value="2">Ciencias de la Tierra</option>
+              <option value="3">Ciencias Económico-Administrativas</option>
+              <option value="4">Ingeniería Eléctrica y Electrónica</option>
+            </select>
+            <span class="material-symbols-outlined modal-select-chevron">expand_more</span>
+          </div>
+        </div>
+
+        <div class="modal-field">
+          <label for="idNivel">Nivel Académico:</label>
+          <div class="modal-select-wrapper">
+            <select id="idNivel" class="modal-select">
+              <option value="" disabled selected>Seleccione un nivel académico</option>
+              <option value="1">Especialidad</option>
+              <option value="2">Licenciatura</option>
+              <option value="3">Maestría</option>
+              <option value="4">Doctorado</option>
+            </select>
+            <span class="material-symbols-outlined modal-select-chevron">expand_more</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-modal-cancel" id="btnCancelarModal">Cancelar</button>
+        <button type="submit" class="btn-modal-submit" id="btnGuardarUsuario">
+          <span class="material-symbols-outlined" style="font-size: 1.1rem;">save</span>
+          <span>Guardar Usuario</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
+  <script src="../js/session-manager.js"></script>
+  <script src="../js/table-detail.js"></script>
+  <script src="../js/usuarios-admin.js"></script>
+
+</body>
+</html>

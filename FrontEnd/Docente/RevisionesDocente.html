@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Módulo de revisiones y dictámenes de proyectos - Panel de Docente ITCH / TecNM.">
+  <title>Revisiones - Panel de Docente</title>
+  
+  <!-- Estilos puros del módulo de revisiones -->
+  <link rel="stylesheet" href="RevisionesDocente.css">
+  
+  <!-- Iconos de Material Symbols (Google Fonts) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO SUPERIOR ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <!-- Escudo oficial TecNM -->
+      <img src="https://6ad41bfe106919c03a90dd1b.imgix.net/sandbox/LogoTEC.png" alt="Logo TecNM" class="tecnm-logo" />
+
+      <div class="header-divider"></div>
+
+      <!-- Título de la aplicación y rol -->
+      <div class="header-titles">
+        <h1 class="header-app-name">Repositorio de proyectos</h1>
+        <span class="header-user-panel">Panel de Docente</span>
+      </div>
+    </div>
+
+    <!-- Menú de Usuario con Dropdown (Derecha) -->
+    <div class="header-right">
+      <div class="header-divider"></div>
+      
+      <div class="user-menu-wrapper">
+        <button type="button" class="user-badge-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" title="Opciones de cuenta">
+          <span class="material-symbols-outlined user-icon">person</span>
+          <span class="user-name">Docente</span>
+          <span class="material-symbols-outlined caret-icon" id="caretIcon">arrow_drop_down</span>
+        </button>
+
+        <!-- Tarjeta desplegable: Cerrar Sesión -->
+        <div class="user-dropdown-menu" id="userDropdown">
+          <button type="button" class="dropdown-action-btn" id="logoutBtn">
+            <span class="material-symbols-outlined logout-icon">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= LAYOUT PRINCIPAL (3 COLUMNAS / RESPONSIVE) ================= -->
+  <div class="app-body">
+
+    <!-- 1. BARRA LATERAL (SIDEBAR DE DOCENTE) -->
+    <aside class="sidebar" aria-label="Menú principal de navegación de docente">
+      <nav class="sidebar-nav">
+        <ul>
+          <li>
+            <a href="docente.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">home</span>
+              <span class="nav-text">Inicio</span>
+            </a>
+          </li>
+          <li>
+            <a href="TrabajosDocente.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">inventory_2</span>
+              <span class="nav-text">Trabajos</span>
+            </a>
+          </li>
+          <li>
+            <!-- Ítem activo en esta vista -->
+            <a href="RevisionesDocente.html" class="nav-item active">
+              <span class="material-symbols-outlined nav-icon icon-filled">search</span>
+              <span class="nav-text">Revisiones</span>
+            </a>
+          </li>
+          <li>
+            <a href="PerfilDocente.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">person</span>
+              <span class="nav-text">Mi perfil</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- 2. CONTENIDO CENTRAL: REVISIONES Y FILTROS -->
+    <main class="main-content">
+      <h2 class="page-title">Revisiones</h2>
+
+      <!-- Tarjeta de Búsqueda y Filtros de Revisión -->
+      <section class="search-filter-card">
+        <form class="search-filter-form" onsubmit="event.preventDefault();">
+          
+          <!-- Fila superior: Input de búsqueda -->
+          <div class="search-top-row">
+            <div class="search-input-pill">
+              <span class="material-symbols-outlined search-icon">search</span>
+              <input 
+                type="text" 
+                class="search-input" 
+                placeholder="Buscar" 
+                aria-label="Buscar proyectos para revisar"
+              />
+            </div>
+          </div>
+
+          <!-- Fila inferior: Filtros desplegables y botón Buscar -->
+          <div class="filters-row">
+            
+            <!-- Filtro 1: Departamento -->
+            <div class="filter-item">
+              <label class="filter-label">Departamento</label>
+              <div class="filter-select-pill">
+                <select id="filtroDepto">
+                  <option value="todos">Todos</option>
+                  <option value="sistemas">Ing. en Sistemas Computacionales</option>
+                  <option value="electronica">Ing. Electrónica</option>
+                  <option value="mecanica">Ing. Mecánica y Mecatrónica</option>
+                  <option value="gestion">Ing. en Gestión Empresarial</option>
+                </select>
+                <span class="material-symbols-outlined filter-chevron">expand_more</span>
+              </div>
+            </div>
+
+            <!-- Filtro 2: Estado -->
+            <div class="filter-item">
+              <label class="filter-label">Estado</label>
+              <div class="filter-select-pill">
+                <select id="filtroEstado">
+                  <option value="todos">Todos</option>
+                  <option value="aprobado">Aprobado</option>
+                  <option value="revision">En revisión</option>
+                  <option value="rechazado">Rechazado</option>
+                </select>
+                <span class="material-symbols-outlined filter-chevron">expand_more</span>
+              </div>
+            </div>
+
+            <!-- Filtro 3: Año -->
+            <div class="filter-item">
+              <label class="filter-label">Año</label>
+              <div class="filter-select-pill">
+                <select id="filtroAnio">
+                  <option value="todos">Todos</option>
+                  <option value="2026">2026</option>
+                  <option value="2025">2025</option>
+                  <option value="2024">2024</option>
+                </select>
+                <span class="material-symbols-outlined filter-chevron">expand_more</span>
+              </div>
+            </div>
+
+            <!-- Botón de Búsqueda -->
+            <div class="filter-action-item">
+              <button type="submit" class="btn-search">
+                <span class="material-symbols-outlined btn-search-icon">search</span>
+                <span>Buscar</span>
+              </button>
+            </div>
+
+          </div>
+
+        </form>
+      </section>
+
+      <!-- Tabla de Proyectos para Revisión -->
+      <section class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Titulo</th>
+              <th>Autor</th>
+              <th>Departamento</th>
+              <th>Año</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="tablaRevisiones">
+            
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- 3. PANEL LATERAL DERECHO DE DETALLES Y DICTAMEN DE REVISIÓN -->
+    <aside class="detail-sidebar open" id="detailSidebar" aria-label="Detalles y revisión del proyecto">
+      <div class="detail-header">
+        <h3 class="detail-main-title">Detalles del trabajo</h3>
+        <button type="button" class="btn-close-detail" id="closeDetailBtn" title="Cerrar panel de detalles">✕</button>
+      </div>
+
+      <hr class="detail-divider">
+
+      <div class="detail-body">
+        <!-- Título del trabajo -->
+        <h4 class="detail-work-name" id="detailTitulo">(Nombre del trabajo)</h4>
+
+        <!-- Metadatos del trabajo -->
+        <div class="detail-meta-list">
+          <p><span class="meta-label">Autor:</span> <span class="meta-value" id="detailAutor">Patricia Navarro Delgado</span></p>
+          <p><span class="meta-label">Matricula:</span> <span class="meta-value" id="detailMatricula">20230188</span></p>
+          <p><span class="meta-label">Departamento:</span> <span class="meta-value" id="detailDepto">Ingeniería en Sistemas Computacionales</span></p>
+          <p><span class="meta-label">Año:</span> <span class="meta-value" id="detailAnio">2026</span></p>
+          <p><span class="meta-label">Asesor:</span> <span class="meta-value" id="detailAsesor">M.I. Andrés Velázquez Ortiz</span></p>
+        </div>
+
+        <hr class="detail-divider">
+
+        <!-- Sección Descripción -->
+        <div class="detail-section">
+          <h5 class="detail-section-title">Descripcion</h5>
+          <p class="detail-description-text" id="detailDescripcion">
+            Implementación de nodos sensoriales de bajo consumo energético para medir partículas suspendidas PM2.5 y gases contaminantes con transmisión en tiempo real.
+          </p>
+        </div>
+
+        <!-- Sección Archivo Adjunto -->
+        <div class="detail-section">
+          <h5 class="detail-section-title">Archivo</h5>
+          <div class="attached-file-box">
+            <span class="material-symbols-outlined file-type-icon">description</span>
+            <div class="file-info-text">
+              <span class="file-name-text" id="detailArchivo">DocumentoTitulacion.pdf</span>
+              <span class="file-size-text" id="detailArchivoSize">2.4MB</span>
+            </div>
+            <div class="file-action-buttons">
+              <button type="button" class="btn-file-icon" title="Previsualizar PDF">
+                <span class="material-symbols-outlined">visibility</span>
+              </button>
+              <button type="button" class="btn-file-icon" title="Descargar PDF">
+                <span class="material-symbols-outlined">download</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="detail-divider">
+
+        <!-- Sección Dictamen / Revisión del Docente -->
+        <form class="detail-section review-section" id="formRevisionDocente">
+          <h5 class="detail-section-title">Revision</h5>
+
+          <!-- Selector de Estado -->
+          <div class="review-status-row">
+            <label for="selectEstadoRevision" class="review-label">Estado:</label>
+            <div class="review-select-wrapper">
+              <select id="selectEstadoRevision" class="review-status-select">
+                <option value="Aprobado">Aprobado</option>
+                <option value="En revision" selected>En revision</option>
+                <option value="Rechazado">Rechazado</option>
+              </select>
+              <span class="material-symbols-outlined select-chevron">expand_more</span>
+            </div>
+          </div>
+
+          <!-- Cuadro de Observaciones -->
+          <div class="review-notes-row">
+            <label for="observacionesRevision" class="review-label">Observaciones:</label>
+            <textarea 
+              id="observacionesRevision" 
+              class="review-textarea" 
+              rows="4" 
+              placeholder="Escribe aquí las observaciones o dictamen para el alumno..."
+            >Revisión pendiente en el capítulo 4 sobre calibración de sensores ópticos. Se sugiere detallar el protocolo de enlace LoRaWAN.</textarea>
+          </div>
+
+          <!-- Botones de Acción -->
+          <div class="review-buttons-row">
+            <button type="button" class="btn-review-cancel" id="btnCancelRevision">Cancelar</button>
+            <button type="submit" class="btn-review-save" id="btnSaveRevision">Guardar revision</button>
+          </div>
+        </form>
+
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- Controladores modulares de JavaScript Vanilla -->
+  <script src="../js/session-manager.js"></script>
+  <script src="../js/table-detail.js"></script>
+  <script src="../js/docente-revisiones.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,577 @@
+/* ============================================================
+   VARIABLES Y CONFIGURACIÓN GLOBAL - PERFIL DE DOCENTE
+   ============================================================ */
+:root {
+  --color-header-bg: #16365c;       /* Azul marino profundo de la cabecera */
+  --color-header-sub: #9eb7d7;      /* Texto 'Panel de Docente' */
+  --color-sidebar-bg: #eaf1fb;     /* Fondo azul tenue de la barra lateral */
+  --color-sidebar-active: #d2e3fc; /* Fondo del ítem activo */
+  --color-active-bar: #0c63ce;     /* Barra azul sólida del ítem activo */
+  
+  --color-navy-text: #17365d;      /* Títulos principales y cabeceras */
+  --color-card-border: #e1eaf5;    /* Borde suave de las tarjetas */
+  --color-accent-blue: #2563eb;    /* Barra azul de acento en títulos */
+  --color-divider: #e2e8f0;        /* Líneas divisorias */
+  
+  /* Botones de acción */
+  --color-btn-delete: #d34545;     /* Rojo exacto de 'Eliminar cuenta' */
+  --color-btn-delete-hover: #b91c1c;
+  --color-btn-edit-border: #16365c;/* Borde azul de 'Editar perfil' */
+  
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: #ffffff;
+  color: #000000;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ============================================================
+   HEADER INSTITUCIONAL
+   ============================================================ */
+.app-header {
+  background-color: var(--color-header-bg);
+  height: 68px;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.tecnm-logo {
+  height: 60px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.header-divider {
+  width: 1px;
+  height: 40px;
+  background-color: rgba(255, 255, 255, 0.28);
+  margin: 0 1.25rem;
+}
+
+.header-titles {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.header-app-name {
+  color: #ffffff;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  line-height: 1.15;
+}
+
+.header-user-panel {
+  color: var(--color-header-sub);
+  font-size: 0.95rem;
+  font-weight: 400;
+  margin-top: 2px;
+}
+
+/* Menú de Usuario */
+.header-right {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.user-menu-wrapper {
+  position: relative;
+}
+
+.user-badge-btn {
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: #ffffff;
+  cursor: pointer;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  font-family: inherit;
+  transition: background-color 0.15s ease;
+}
+
+.user-badge-btn:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.user-icon {
+  font-size: 28px;
+  color: #ffffff;
+}
+
+.user-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.caret-icon {
+  font-size: 22px;
+  color: #ffffff;
+  transition: transform 0.2s ease;
+}
+
+.user-dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 175px;
+  background-color: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--color-divider);
+  padding: 6px;
+  z-index: 1000;
+  animation: dropdownFadeIn 0.15s ease-out;
+}
+
+.user-dropdown-menu.show {
+  display: block;
+}
+
+@keyframes dropdownFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dropdown-action-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.9rem;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  text-align: left;
+}
+
+.dropdown-action-btn:hover {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.logout-icon {
+  font-size: 20px;
+}
+
+/* ============================================================
+   LAYOUT PRINCIPAL
+   ============================================================ */
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 68px);
+  position: relative;
+}
+
+/* 1. SIDEBAR IZQUIERDA */
+.sidebar {
+  width: 220px;
+  background-color: var(--color-sidebar-bg);
+  flex-shrink: 0;
+  padding-top: 1rem;
+}
+
+.sidebar-nav ul {
+  list-style: none;
+}
+
+.sidebar-nav li {
+  margin-bottom: 0.25rem;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem 1.25rem;
+  text-decoration: none;
+  color: var(--color-navy-text);
+  font-size: 1rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease;
+}
+
+.nav-icon {
+  font-size: 26px;
+  color: var(--color-navy-text);
+}
+
+.icon-filled {
+  font-variation-settings: 'FILL' 1;
+}
+
+.nav-item:not(.active):hover {
+  background-color: rgba(210, 227, 252, 0.45);
+}
+
+.nav-item.active {
+  background-color: var(--color-sidebar-active);
+  font-weight: 700;
+  border-radius: 0 16px 16px 0;
+}
+
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background-color: var(--color-active-bar);
+  border-radius: 0 4px 4px 0;
+}
+
+/* ============================================================
+   2. CONTENIDO PRINCIPAL: PERFIL
+   ============================================================ */
+.main-content {
+  flex: 1;
+  background: 
+    linear-gradient(135deg, rgba(240, 246, 254, 0.4) 0%, rgba(255, 255, 255, 1) 100%);
+  padding: 2.2rem 3.5rem 3rem;
+  overflow-y: auto;
+  position: relative;
+}
+
+.profile-layout-container {
+  max-width: 1250px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 2;
+}
+
+/* Rejilla Principal (Avatar Izquierda + Tarjetas Derecha) */
+.profile-main-grid {
+  display: grid;
+  grid-template-columns: 310px 1fr;
+  column-gap: 2.5rem;
+  align-items: stretch;
+  margin-bottom: 2rem;
+}
+
+/* ============================================================
+   COLUMNA IZQUIERDA: TARJETA BLANCA DEL AVATAR
+   ============================================================ */
+.profile-card-left {
+  background-color: #ffffff;
+  border: 1px solid var(--color-card-border);
+  border-radius: 16px;
+  padding: 2.5rem 1.75rem 2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(27, 54, 93, 0.05);
+}
+
+.avatar-wrapper {
+  position: relative;
+  width: 155px;
+  height: 155px;
+  margin-bottom: 1.5rem;
+}
+
+.avatar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+}
+
+/* Botón flotante de cámara de fotos */
+.camera-badge {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background-color: #dbeafe;
+  border: 2px solid #ffffff;
+  color: #1d4ed8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.camera-badge:hover {
+  background-color: #bfdbfe;
+  transform: scale(1.08);
+}
+
+.camera-icon {
+  font-size: 19px;
+}
+
+.user-display-name {
+  color: var(--color-navy-text);
+  font-size: 1.25rem;
+  font-weight: 800;
+  margin-bottom: 0.35rem;
+  letter-spacing: -0.2px;
+}
+
+.user-role-text {
+  color: #64748b;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.card-left-divider {
+  width: 85%;
+  height: 1px;
+  background-color: var(--color-divider);
+  margin-top: 2rem;
+}
+
+/* ============================================================
+   COLUMNA DERECHA: TARJETAS DE INFORMACIÓN MODERNAS
+   ============================================================ */
+.profile-cards-right {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.modern-info-card {
+  background-color: #ffffff;
+  border: 1px solid var(--color-card-border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(27, 54, 93, 0.05);
+}
+
+/* Cabecera con degradado suave y barra de acento */
+.card-header-styled {
+  background: linear-gradient(90deg, #eef5fc 0%, #f6fafd 100%);
+  padding: 0.9rem 1.6rem;
+  border-bottom: 1px solid #e2edfa;
+}
+
+.header-title-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.header-symbol {
+  font-size: 26px;
+  color: var(--color-navy-text);
+}
+
+.title-with-bar {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-heading {
+  color: var(--color-navy-text);
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.accent-bar {
+  width: 26px;
+  height: 3px;
+  background-color: var(--color-accent-blue);
+  border-radius: 2px;
+  margin-top: 3px;
+}
+
+/* Cuerpo de la tarjeta */
+.card-body-content {
+  padding: 1.4rem 1.6rem;
+}
+
+/* Rejilla de 2 columnas de información personal de Docente */
+.info-grid-two-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 2.5rem;
+}
+
+.fields-col,
+.info-single-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.info-item-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.field-symbol {
+  font-size: 20px;
+  color: var(--color-navy-text);
+  flex-shrink: 0;
+}
+
+.field-label {
+  color: var(--color-navy-text);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.field-val {
+  color: #475569;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+/* Badge de Estado Activo idéntico al de Administrador */
+.status-badge-active {
+  display: inline-flex;
+  align-items: center;
+  background-color: #d1fae5;
+  color: #065f46;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.25rem 0.9rem;
+  border-radius: 20px;
+  margin-left: 0.25rem;
+}
+
+/* ============================================================
+   LÍNEA DIVISORIA Y BOTONES INFERIORES CENTRADOS
+   ============================================================ */
+.profile-bottom-divider {
+  border: none;
+  height: 1px;
+  background-color: var(--color-divider);
+  margin: 1rem 0 2rem 0;
+}
+
+.profile-actions-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.btn-delete-account:hover {
+  background-color: var(--color-btn-delete-hover);
+  transform: translateY(-1px);
+}
+
+/* Botón Editar perfil */
+.btn-edit-profile {
+  background-color: #ffffff;
+  border: 1.5px solid var(--color-btn-edit-border);
+  color: var(--color-btn-edit-border);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  padding: 0.55rem 2.2rem;
+  border-radius: 30px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-edit-profile:hover {
+  background-color: #f8fafc;
+  transform: translateY(-1px);
+}
+
+.btn-action-icon {
+  font-size: 19px;
+}
+
+/* ============================================================
+   RESPONSIVIDAD
+   ============================================================ */
+@media (max-width: 1100px) {
+  .profile-main-grid {
+    grid-template-columns: 260px 1fr;
+    column-gap: 1.75rem;
+  }
+  .info-grid-two-cols {
+    grid-template-columns: 1fr;
+    row-gap: 1rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-body {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    padding: 0.5rem;
+  }
+
+  .sidebar-nav ul {
+    display: flex;
+    overflow-x: auto;
+    gap: 0.5rem;
+  }
+
+  .nav-item.active {
+    border-radius: 8px;
+  }
+
+  .nav-item.active::before {
+    display: none;
+  }
+
+  .main-content {
+    padding: 1.5rem 1rem;
+  }
+
+  .profile-main-grid {
+    grid-template-columns: 1fr;
+    row-gap: 1.5rem;
+  }
+}

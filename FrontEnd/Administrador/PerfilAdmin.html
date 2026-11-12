@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mi perfil - Panel de Administrador</title>
+  <link rel="stylesheet" href="PerfilAdmin.css">
+  <!-- Iconos de Material Symbols (Google Fonts) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO SUPERIOR ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <!-- Escudo oficial TecNM -->
+      <img src="https://6ad41bfe106919c03a90dd1b.imgix.net/sandbox/LogoTEC.png" alt="Logo TecNM" class="tecnm-logo" />
+
+      <div class="header-divider"></div>
+
+      <!-- Título de la aplicación y rol -->
+      <div class="header-titles">
+        <h1 class="header-app-name">Repositorio de proyectos</h1>
+        <span class="header-user-panel">Panel de administrador</span>
+      </div>
+    </div>
+
+    <!-- Menú de Usuario con Dropdown (Derecha) -->
+    <div class="header-right">
+      <div class="header-divider"></div>
+      
+      <div class="user-menu-wrapper">
+        <button type="button" class="user-badge-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" title="Opciones de cuenta">
+          <span class="material-symbols-outlined user-icon">person</span>
+          <span class="user-name">Administrador</span>
+          <span class="material-symbols-outlined caret-icon" id="caretIcon">arrow_drop_down</span>
+        </button>
+
+        <!-- Tarjeta desplegable: Cerrar Sesión -->
+        <div class="user-dropdown-menu" id="userDropdown">
+          <button type="button" class="dropdown-action-btn" id="logoutBtn">
+            <span class="material-symbols-outlined logout-icon">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= LAYOUT PRINCIPAL ================= -->
+  <div class="app-body">
+
+    <!-- 1. BARRA LATERAL (SIDEBAR DE ADMINISTRADOR) -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <ul>
+          <li>
+            <a href="administrador.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">home</span>
+              <span class="nav-text">Inicio</span>
+            </a>
+          </li>
+          <li>
+            <a href="TrabajosAdmin.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">inventory_2</span>
+              <span class="nav-text">Trabajos</span>
+            </a>
+          </li>
+          <li>
+            <a href="UsuariosAdmin.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">group</span>
+              <span class="nav-text">Usuarios</span>
+            </a>
+          </li>
+          <li>
+            <a href="RegistrosAdmin.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">assignment</span>
+              <span class="nav-text">Registros</span>
+            </a>
+          </li>
+          <li>
+            <!-- Ítem activo en esta pantalla -->
+            <a href="PerfilAdmin.html" class="nav-item active">
+              <span class="material-symbols-outlined nav-icon icon-filled">person</span>
+              <span class="nav-text">Mi perfil</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- 2. CONTENIDO PRINCIPAL: PERFIL DE ADMINISTRADOR -->
+    <main class="main-content">
+      
+      <div class="profile-layout-container">
+        
+        <!-- SECCIÓN SUPERIOR: GRID CON AVATAR Y TARJETAS -->
+        <section class="profile-main-grid">
+
+          <!-- COLUMNA IZQUIERDA: TARJETA DEL AVATAR -->
+          <div class="profile-card-left">
+            <div class="avatar-wrapper">
+              <svg class="avatar-svg" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="50" cy="50" r="48" fill="url(#avatar-grad)" stroke="#2563eb" stroke-width="2.5"/>
+                <defs>
+                  <linearGradient id="avatar-grad" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#eff6ff"/>
+                    <stop offset="1" stop-color="#dbeafe"/>
+                  </linearGradient>
+                </defs>
+                <circle cx="50" cy="40" r="16" fill="#2563eb"/>
+                <path d="M24 82 C24 64, 36 62, 50 62 C64 62, 76 64, 76 82 Z" fill="#2563eb"/>
+              </svg>
+
+              <!-- Botón flotante con ícono de cámara -->
+              <button type="button" class="camera-badge" title="Cambiar foto de perfil">
+                <span class="material-symbols-outlined camera-icon">photo_camera</span>
+              </button>
+            </div>
+
+            <h2 class="user-display-name">(Nombre de usuario)</h2>
+            <span class="user-role-text">Administrador</span>
+
+            <div class="card-left-divider"></div>
+          </div>
+
+          <!-- COLUMNA DERECHA: TARJETAS DE INFORMACIÓN -->
+          <div class="profile-cards-right">
+            
+            <!-- TARJETA 1: INFORMACIÓN PERSONAL (Campos específicos de Admin) -->
+            <article class="modern-info-card">
+              <header class="card-header-styled">
+                <div class="header-title-wrapper">
+                  <span class="material-symbols-outlined header-symbol">account_circle</span>
+                  <div class="title-with-bar">
+                    <h3 class="card-heading">Información personal</h3>
+                    <span class="accent-bar"></span>
+                  </div>
+                </div>
+              </header>
+
+              <div class="card-body-content">
+                <div class="info-grid-two-cols">
+                  
+                  <!-- Columna izquierda: Nombre y Matrícula -->
+                  <div class="fields-col">
+                    <div class="info-item-row">
+                      <span class="material-symbols-outlined field-symbol">person</span>
+                      <span class="field-label">Nombre:</span>
+                      <span class="field-val" id="valNombre"></span>
+                    </div>
+
+                    <div class="info-item-row">
+                      <span class="material-symbols-outlined field-symbol">badge</span>
+                      <span class="field-label">Matrícula:</span>
+                      <span class="field-val" id="valMatricula"></span>
+                    </div>
+                  </div>
+
+                  <!-- Columna derecha: Correo electrónico y Departamento -->
+                  <div class="fields-col">
+                    <div class="info-item-row">
+                      <span class="material-symbols-outlined field-symbol">mail</span>
+                      <span class="field-label">Correo electronico:</span>
+                      <span class="field-val" id="valCorreo"></span>
+                    </div>
+
+                    <div class="info-item-row">
+                      <span class="material-symbols-outlined field-symbol">domain</span>
+                      <span class="field-label">Departamento:</span>
+                      <span class="field-val" id="valDepartamento"></span>
+                    </div>
+                  </div>
+
+                </div>
+              </div>
+            </article>
+
+            <!-- TARJETA 2: INFORMACIÓN DE CUENTA -->
+            <article class="modern-info-card">
+              <header class="card-header-styled">
+                <div class="header-title-wrapper">
+                  <span class="material-symbols-outlined header-symbol">bar_chart</span>
+                  <div class="title-with-bar">
+                    <h3 class="card-heading">Información de cuenta</h3>
+                    <span class="accent-bar"></span>
+                  </div>
+                </div>
+              </header>
+
+              <div class="card-body-content">
+                <div class="info-single-list">
+                  
+                  <div class="info-item-row">
+                    <span class="material-symbols-outlined field-symbol">shield</span>
+                    <span class="field-label">Estado:</span>
+                    <span class="status-badge-active">Activo</span>
+                  </div>
+
+                  <div class="info-item-row">
+                    <span class="material-symbols-outlined field-symbol">calendar_month</span>
+                    <span class="field-label">Fecha de registro:</span>
+                    <span class="field-val" id="valFechaRegistro">—</span>
+                  </div>
+
+                </div>
+              </div>
+            </article>
+
+          </div>
+
+        </section>
+
+        <!-- LÍNEA DIVISORIA HORIZONTAL -->
+        <hr class="profile-bottom-divider">
+
+        <!-- BOTONES INFERIORES CENTRADOS -->
+        <footer class="profile-actions-footer">
+          <button type="button" class="btn-edit-profile" id="btnEditProfile">
+            <span class="material-symbols-outlined btn-action-icon">edit</span>
+            <span>Editar perfil</span>
+          </button>
+        </footer>
+
+      </div>
+
+    </main>
+
+  </div>
+
+  <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
+  <script src="../js/session-manager.js"></script>
+  <script src="../js/perfil.js"></script>
+
+</body>
+</html>

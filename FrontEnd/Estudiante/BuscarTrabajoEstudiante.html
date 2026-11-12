@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Buscar Trabajos - Panel de Estudiante</title>
+  <link rel="stylesheet" href="BuscarTrabajoEstudiante.css">
+  <!-- Iconos de Material Symbols (Google Fonts) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO SUPERIOR ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <!-- Escudo oficial TecNM -->
+      <img src="https://6ad41bfe106919c03a90dd1b.imgix.net/sandbox/LogoTEC.png" alt="Logo TecNM" class="tecnm-logo" />
+
+      <div class="header-divider"></div>
+
+      <!-- Título de la aplicación y rol -->
+      <div class="header-titles">
+        <h1 class="header-app-name">Repositorio de proyectos</h1>
+        <span class="header-user-panel">Panel de Estudiante</span>
+      </div>
+    </div>
+
+    <!-- Menú de Usuario con Dropdown (Derecha) -->
+    <div class="header-right">
+      <div class="header-divider"></div>
+      
+      <div class="user-menu-wrapper">
+        <button type="button" class="user-badge-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" title="Opciones de cuenta">
+          <span class="material-symbols-outlined user-icon">person</span>
+          <span class="user-name">Estudiante</span>
+          <span class="material-symbols-outlined caret-icon" id="caretIcon">arrow_drop_down</span>
+        </button>
+
+        <!-- Tarjeta desplegable: Cerrar Sesión -->
+        <div class="user-dropdown-menu" id="userDropdown">
+          <button type="button" class="dropdown-action-btn" id="logoutBtn">
+            <span class="material-symbols-outlined logout-icon">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= LAYOUT PRINCIPAL (SIDEBAR + MAIN + PANEL DETALLES) ================= -->
+  <div class="app-body">
+
+    <!-- 1. BARRA LATERAL (SIDEBAR) -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <ul>
+          <li>
+            <a href="estudiante.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">home</span>
+              <span class="nav-text">Inicio</span>
+            </a>
+          </li>
+          <li>
+            <a href="BuscarTrabajoEstudiante.html" class="nav-item active">
+              <span class="material-symbols-outlined nav-icon">search</span>
+              <span class="nav-text">Buscar trabajos</span>
+            </a>
+          </li>
+          <li>
+            <a href="MisProyectos.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">folder</span>
+              <span class="nav-text">Mis proyectos</span>
+            </a>
+          </li>
+          <li>
+            <a href="SubirProyectoEstudiante.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon">cloud_upload</span>
+              <span class="nav-text">Subir proyectos</span>
+            </a>
+          </li>
+          <li>
+            <a href="PerfilEstudiante.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">person</span>
+              <span class="nav-text">Mi perfil</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- 2. CONTENIDO CENTRAL (BÚSQUEDA, FILTROS Y TABLA) -->
+    <main class="main-content">
+      <h2 class="page-title">Trabajos de titulacion</h2>
+
+      <!-- Tarjeta de Búsqueda y Filtros -->
+      <section class="search-filter-card">
+        
+        <!-- Input de búsqueda y botón -->
+        <form class="search-top-row" onsubmit="event.preventDefault();">
+          <div class="search-input-pill">
+            <span class="material-symbols-outlined search-icon">search</span>
+            <input 
+              type="text" 
+              class="search-input" 
+              placeholder="Buscar" 
+              aria-label="Buscar proyectos"
+            />
+          </div>
+          <button type="submit" class="btn-search">
+            <span class="material-symbols-outlined btn-search-icon">search</span>
+            <span>Buscar</span>
+          </button>
+        </form>
+
+        <!-- Filtros Desplegables -->
+        <div class="filters-row">
+          <div class="filter-item">
+            <label class="filter-label">Tipo de trabajo</label>
+            <div class="filter-select-pill">
+              <select>
+                <option value="todos">Todos</option>
+                <option value="tesis">Tesis</option>
+                <option value="residencia">Residencia Profesional</option>
+                <option value="informe">Informe Técnico</option>
+              </select>
+              <span class="material-symbols-outlined filter-chevron">expand_more</span>
+            </div>
+          </div>
+
+          <div class="filter-item">
+            <label class="filter-label">Fecha de carga</label>
+            <div class="filter-select-pill">
+              <select>
+                <option value="todos">Todos</option>
+                <option value="recientes">Más recientes</option>
+                <option value="antiguos">Más antiguos</option>
+              </select>
+              <span class="material-symbols-outlined filter-chevron">expand_more</span>
+            </div>
+          </div>
+
+          <div class="filter-item">
+            <label class="filter-label">Area</label>
+            <div class="filter-select-pill">
+              <select>
+                <option value="todos">Todos</option>
+                <option value="sistemas">Sistemas y Computación</option>
+                <option value="gestion">Ciencias Económico-Administrativas</option>
+                <option value="civil">Ciencias de la Tierra</option>
+              </select>
+              <span class="material-symbols-outlined filter-chevron">expand_more</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Tabla de Trabajos de Titulación -->
+      <section class="table-container">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Titulo</th>
+              <th>Tipo de trabajo</th>
+              <th>Autor</th>
+              <th>Area</th>
+              <th class="th-center">Fecha de carga</th>
+              <th class="th-center">Num.Paginas</th>
+              <th class="th-center">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Fila 1 -->
+            <tr data-titulo="Sistema Web de Gestión de Inventarios y Almacén"
+                data-tipo="Tesis Profesional"
+                data-autor="Juan Pérez Gómez"
+                data-matricula="20390142"
+                data-area="Sistemas y Computación"
+                data-fecha="14-05-2024"
+                data-depto="Sistemas y Computación"
+                data-asesor="Dr. Carlos Mendoza"
+                data-descripcion="El presente proyecto aborda el diseño, desarrollo e implementación de una plataforma web integral para el control de inventarios, optimización de entradas y salidas de materiales y generación automatizada de reportes estadísticos para el Instituto Tecnológico de Chetumal.">
+              <td>(Titulo de trabajo)</td>
+              <td>(Tipo de trabajo)</td>
+              <td>(Nombre del autor)</td>
+              <td>(Nombre del area)</td>
+              <td class="text-center">##-##-####</td>
+              <td class="text-center">## Paginas</td>
+              <td class="text-center">
+                <div class="actions-group">
+                  <button class="action-btn btn-view" title="Ver detalles">
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                  <button class="action-btn" title="Descargar documento">
+                    <span class="material-symbols-outlined">download</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Fila 2 -->
+            <tr data-titulo="Plataforma de Repositorio Digital Institucional"
+                data-tipo="Residencia Profesional"
+                data-autor="María López Canul"
+                data-matricula="19390218"
+                data-area="Ingeniería de Software"
+                data-fecha="02-11-2023"
+                data-depto="Ciencias Básicas"
+                data-asesor="M.C. Laura Morales"
+                data-descripcion="Desarrollo de una solución tecnológica orientada a la centralización, indexación y consulta ágil de los proyectos de titulación y residencias profesionales generados por la comunidad académica y estudiantil.">
+              <td>(Titulo de trabajo)</td>
+              <td>(Tipo de trabajo)</td>
+              <td>(Nombre del autor)</td>
+              <td>(Nombre del area)</td>
+              <td class="text-center">##-##-####</td>
+              <td class="text-center">## Paginas</td>
+              <td class="text-center">
+                <div class="actions-group">
+                  <button class="action-btn btn-view" title="Ver detalles">
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                  <button class="action-btn" title="Descargar documento">
+                    <span class="material-symbols-outlined">download</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Fila 3 -->
+            <tr data-titulo="Modelo de Clasificación Automática con Redes Neuronales"
+                data-tipo="Informe Técnico"
+                data-autor="Roberto Pech Ek"
+                data-matricula="21390455"
+                data-area="Inteligencia Artificial"
+                data-fecha="20-08-2024"
+                data-depto="Sistemas y Computación"
+                data-asesor="Ing. Manuel Ríos"
+                data-descripcion="Investigación aplicada centrada en el entrenamiento de redes neuronales convolucionales para el procesamiento y categorización automática de documentos científicos y memorias de residencia profesional.">
+              <td>(Titulo de trabajo)</td>
+              <td>(Tipo de trabajo)</td>
+              <td>(Nombre del autor)</td>
+              <td>(Nombre del area)</td>
+              <td class="text-center">##-##-####</td>
+              <td class="text-center">## Paginas</td>
+              <td class="text-center">
+                <div class="actions-group">
+                  <button class="action-btn btn-view" title="Ver detalles">
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                  <button class="action-btn" title="Descargar documento">
+                    <span class="material-symbols-outlined">download</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- 3. PANEL LATERAL DERECHO DE DETALLES -->
+    <aside class="detail-sidebar" id="detailSidebar">
+      <div class="detail-header-row">
+        <h3 class="detail-main-title">Detalles del trabajo</h3>
+        <button type="button" class="btn-close-detail" id="closeDetailBtn" title="Cerrar panel">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <hr class="detail-divider">
+
+      <!-- Ficha de Datos en Dos Columnas -->
+      <div class="detail-content">
+        <h4 class="project-name" id="detailTitulo">(Nombre del trabajo)</h4>
+
+        <!-- Lista de Datos en Dos Columnas (Col 1: Nombre de dato / Col 2: Valor) -->
+        <div class="meta-field">
+          <span class="field-label">Autor:</span>
+          <span class="field-val" id="detailAutor"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Matricula:</span>
+          <span class="field-val" id="detailMatricula"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Tipo de tarbajo:</span>
+          <span class="field-val" id="detailTipo"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Area:</span>
+          <span class="field-val" id="detailArea"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Fecha de carga:</span>
+          <span class="field-val" id="detailFecha"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Departamento:</span>
+          <span class="field-val" id="detailDepto"></span>
+        </div>
+        <div class="meta-field">
+          <span class="field-label">Asesor:</span>
+          <span class="field-val" id="detailAsesor"></span>
+        </div>
+
+        <hr class="detail-divider">
+
+        <!-- Sección Descripción Más Amplia -->
+        <h5 class="section-subtitle">Descripcion</h5>
+        <div class="description-area" id="detailDescripcion">
+          Selecciona un proyecto de la tabla para visualizar su resumen y detalles completos.
+        </div>
+
+        <hr class="detail-divider">
+
+        <!-- Sección Tags -->
+        <h5 class="section-subtitle">Tags</h5>
+        <div class="tags-pill-container">
+          <span class="tag-pill">Tag</span>
+          <span class="tag-pill">Tag</span>
+          <span class="tag-pill">Tag</span>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
+  <script src="../js/session-manager.js"></script>
+  <script src="../js/table-detail.js"></script>
+
+</body>
+</html>

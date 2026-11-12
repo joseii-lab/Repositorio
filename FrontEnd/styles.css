@@ -1,0 +1,314 @@
+/* ============================================================
+   VARIABLES GLOBALES Y RESET
+   ============================================================ */
+:root {
+  --color-card-border: #142c4f;     /* Borde azul de la tarjeta principal */
+  --color-input-bg: #445873;        /* Fondo azul acero de los inputs */
+  --color-input-border: #1a2c42;    /* Contorno de los inputs */
+  --color-btn-submit: #243f66;      /* Fondo botón 'Iniciar sesion' */
+  --color-text-title: #000000;      /* Títulos principales */
+  --color-text-label: #0b1728;      /* Etiquetas Matricula / Contraseña */
+  --color-text-muted: #72849e;      /* Enlaces secundarios (gris azulado) */
+  --color-placeholder: #cfd9e8;    /* Texto de marcadores de posición */
+  --color-white: #ffffff;
+  
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  font-family: var(--font-family);
+  background-color: var(--color-white);
+  color: var(--color-text-label);
+  overflow-x: hidden;
+}
+
+/* ============================================================
+   CONTENEDOR PRINCIPAL PANTALLA COMPLETA
+   ============================================================ */
+.login-wrapper {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  position: relative;
+}
+
+/* ============================================================
+   SECCIÓN IZQUIERDA: HERO DIAGONAL CON IMAGEN ITCH
+   ============================================================ */
+.hero-diagonal {
+  position: relative;
+  width: 55%;
+  min-height: 100vh;
+  /* Imagen del campus ITCH con respaldo degradado */
+  background: 
+    linear-gradient(0deg, rgba(16, 38, 66, 0.92), rgba(16, 38, 66, 0.92)),
+    url('https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=1600&q=80') center center / cover no-repeat;
+  
+  /* Corte diagonal fiel a la imagen */
+  clip-path: polygon(0 0, 88% 0, 100% 100%, 0 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 3rem;
+  z-index: 2;
+}
+
+/* Marca inferior TecNM */
+.tecnm-brand {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  color: var(--color-white);
+  z-index: 5;
+}
+
+.tecnm-logo {
+  width: 202px;
+  height: 202px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+  margin-left: -55px;
+}
+
+.tecnm-text {
+  display: flex;
+  flex-direction: column;
+  font-weight: 800;
+  font-size: 2.5rem;
+  line-height: 1.15;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* ============================================================
+   SECCIÓN DERECHA: FORMULARIO CENTRADO
+   ============================================================ */
+.login-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background-color: var(--color-white);
+}
+
+/* ÁREA DE LA TARJETA (Centrada vertical y horizontalmente) */
+.login-card-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--color-white);
+  border: 1.5px solid var(--color-card-border);
+  border-radius: 20px;
+  padding: 2.25rem 2.5rem 2rem;
+  box-shadow: 0 8px 24px rgba(18, 40, 71, 0.05);
+  position: relative;
+}
+
+/* Cabecera de títulos */
+.card-header {
+  margin-bottom: 2rem;
+}
+
+.card-title {
+  font-size: 1.9rem;
+  font-weight: 800;
+  color: var(--color-text-title);
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+}
+
+.card-subtitle {
+  font-size: 1.15rem;
+  color: #1e293b;
+  margin-top: 0.15rem;
+  font-weight: 500;
+}
+
+/* ============================================================
+   CAMPOS DEL FORMULARIO Y BOTONES
+   ============================================================ */
+.form-group {
+  margin-bottom: 1.4rem;
+}
+
+.form-label {
+  display: block;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-text-label);
+  margin-bottom: 0.45rem;
+}
+
+/* Campo tipo pastilla (Pill) */
+.input-pill {
+  display: flex;
+  align-items: center;
+  background-color: var(--color-input-bg);
+  border: 2px solid var(--color-input-border);
+  border-radius: 9999px;
+  height: 44px;
+  padding: 0 0.4rem;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,0.25);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input-pill:focus-within {
+  border-color: #8bb2e8;
+  box-shadow: 0 0 0 3px rgba(35, 82, 143, 0.25);
+}
+
+.input-icon {
+  width: 34px;
+  height: 34px;
+  background-color: #0e1e33;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-white);
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+.input-icon .material-symbols-outlined {
+  font-size: 19px;
+}
+
+.form-control {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0 0.85rem;
+  color: var(--color-white);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.form-control::placeholder {
+  color: var(--color-placeholder);
+  opacity: 0.9;
+}
+
+/* Enlace Olvidaste tu contraseña */
+.forgot-password {
+  text-align: center;
+  margin: 1.1rem 0 1.5rem;
+}
+
+.link-forgot {
+  color: var(--color-text-muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: color 0.2s;
+}
+
+.link-forgot:hover {
+  color: var(--color-card-border);
+  text-decoration: underline;
+}
+
+/* Botón Iniciar sesión */
+.form-action {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.5rem;
+}
+
+.btn-submit {
+  background-color: var(--color-btn-submit);
+  border: 2px solid #13243a;
+  color: var(--color-white);
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 0.55rem 2.5rem;
+  border-radius: 9999px;
+  cursor: pointer;
+  box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+  transition: background-color 0.2s, transform 0.1s, box-shadow 0.2s;
+}
+
+.btn-submit:hover {
+  background-color: #172e4d;
+  box-shadow: 0 6px 12px rgba(0,0,0,0.25);
+}
+
+.btn-submit:active {
+  transform: translateY(1px);
+}
+
+/* Enlace Invitado */
+.guest-access {
+  text-align: center;
+}
+
+.link-guest {
+  color: var(--color-text-muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: color 0.2s;
+}
+
+.link-guest:hover {
+  color: var(--color-card-border);
+  text-decoration: underline;
+}
+
+/* ============================================================
+   RESPONSIVIDAD (PANTALLAS MEDIANAS Y MÓVILES)
+   ============================================================ */
+@media (max-width: 960px) {
+  .hero-diagonal {
+    width: 38%;
+    padding: 1.5rem;
+    clip-path: polygon(0 0, 80% 0, 100% 100%, 0 100%);
+  }
+
+  .tecnm-logo {
+    width: 60px;
+    height: 60px;
+  }
+
+  .tecnm-text {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .login-wrapper {
+    flex-direction: column;
+  }
+
+  .hero-diagonal {
+    width: 100%;
+    min-height: 220px;
+    clip-path: none;
+    padding: 1.5rem;
+    justify-content: center;
+  }
+
+  .login-card-container {
+    padding: 2rem 1.25rem;
+  }
+
+  .login-card {
+    padding: 1.75rem 1.5rem;
+  }
+}

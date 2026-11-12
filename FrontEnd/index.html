@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Pantalla de inicio de sesión institucional del Repositorio de Proyectos - ITCH / TecNM.">
+  <title>Inicio de Sesión - ITCH / TecNM</title>
+  
+  <!-- Hojas de estilo puras -->
+  <link rel="stylesheet" href="styles.css">
+  
+  <!-- Iconos de Google Font (Material Symbols) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,1,0" />
+</head>
+<body>
+
+  <div class="login-wrapper">
+
+    <!-- ================= SECCIÓN IZQUIERDA (IMAGEN + CORTE DIAGONAL + LOGO) ================= -->
+    <aside class="hero-diagonal" aria-label="Identidad Institucional TecNM">
+      <div class="hero-overlay"></div>
+      
+      <!-- Marca institucional TecNM en la esquina inferior izquierda -->
+      <div class="tecnm-brand">
+        <!-- Escudo institucional vectorizado -->
+        <img src="https://6ad41bfe106919c03a90dd1b.imgix.net/sandbox/LogoTEC.png" alt="Logo oficial TecNM" class="tecnm-logo" />
+
+        <div class="tecnm-text">
+          <span>TECNOLÓGICO</span>
+          <span>NACIONAL DE MÉXICO</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ================= SECCIÓN DERECHA (FORMULARIO) ================= -->
+    <main class="login-content" aria-label="Formulario de inicio de sesión">
+
+      <!-- TARJETA DEL FORMULARIO DE INICIO DE SESIÓN -->
+      <section class="login-card-container">
+        <div class="login-card">
+
+          <!-- Cabecera de la tarjeta: Título -->
+          <div class="card-header">
+            <h1 class="card-title">Inicio de sesion</h1>
+          </div>
+
+          <!-- Formulario de acceso institucional -->
+          <form class="login-form" autocomplete="on" novalidate>
+
+            <!-- Campo Identificador / Matrícula -->
+            <div class="form-group">
+              <label for="usuario" class="form-label">Matricula:</label>
+              <div class="input-pill">
+                <span class="input-icon" aria-hidden="true">
+                  <span class="material-symbols-outlined">badge</span>
+                </span>
+                <input 
+                  type="text" 
+                  id="usuario" 
+                  name="usuario" 
+                  class="form-control" 
+                  placeholder="Introducir Matricula" 
+                  autocomplete="username"
+                  required
+                />
+              </div>
+            </div>
+
+            <!-- Campo Contraseña -->
+            <div class="form-group">
+              <label for="password" class="form-label">Contraseña:</label>
+              <div class="input-pill">
+                <span class="input-icon" aria-hidden="true">
+                  <span class="material-symbols-outlined">lock</span>
+                </span>
+                <input 
+                  type="password" 
+                  id="password" 
+                  name="password" 
+                  class="form-control" 
+                  placeholder="Introducir Contraseña" 
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+            </div>
+
+            <!-- Enlace ¿Olvidaste tu contraseña? -->
+            <div class="forgot-password">
+              <a href="#recuperar" class="link-forgot" title="Recuperar acceso institucional">¿Olvidaste tu contraseña?</a>
+            </div>
+
+            <!-- Botón de acción principal -->
+            <div class="form-action">
+              <button type="submit" class="btn-submit">Iniciar sesion</button>
+            </div>
+
+            <!-- Enlace inferior: Acceso como invitado -->
+            <div class="guest-access">
+              <a href="invitado.html" class="link-guest" title="Consultar trabajos en modo de solo lectura">Iniciar como invitado</a>
+            </div>
+
+          </form>
+
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- Controlador de autenticación modular en JavaScript Vanilla -->
+  <script src="js/auth.js"></script>
+
+</body>
+</html>

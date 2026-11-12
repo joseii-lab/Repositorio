@@ -1,0 +1,18 @@
+# Dependencias (no se suben, cada quien las instala con npm install)
+node_modules/
+
+# Variables de entorno (¡NUNCA subir contraseñas!)
+.env
+
+# Archivos subidos (PDFs de prueba)
+BackEnd/uploads/*
+!BackEnd/uploads/.gitkeep
+
+# Archivos comprimidos y respaldos viejos
+*.rar
+*.zip
+*.7z
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db

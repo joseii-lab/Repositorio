@@ -1,0 +1,465 @@
+/* ============================================================
+   VARIABLES Y CONFIGURACIÓN GLOBAL - PANEL DE DOCENTE
+   ============================================================ */
+:root {
+  --color-header-bg: #16365c;       /* Azul marino profundo de la cabecera */
+  --color-header-sub: #9eb7d7;      /* Subtítulo 'Panel de Docente' */
+  --color-sidebar-bg: #eaf1fb;     /* Fondo azul muy claro de la barra lateral */
+  --color-sidebar-active: #d2e3fc; /* Fondo del ítem activo 'Inicio' */
+  --color-active-bar: #0c63ce;     /* Barra azul sólida del ítem activo */
+  
+  --color-navy-text: #17365d;      /* Títulos principales y áreas */
+  --color-card-top: #bed8fb;       /* Rectángulo superior celeste de la tarjeta */
+  --color-card-bottom: #e8f1fc;    /* Rectángulo inferior blanquecino de la tarjeta */
+  --color-btn-download: #17365d;   /* Botón circular de descarga */
+  --color-divider: #d9e1ec;        /* Líneas horizontales divisorias */
+  --color-see-all: #9ca3af;        /* Color del enlace 'Ver todos ->' */
+  --color-meta-text: #375275;      /* Textos de autor y fecha */
+  
+  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: #ffffff;
+  color: #000000;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ============================================================
+   HEADER INSTITUCIONAL
+   ============================================================ */
+.app-header {
+  background-color: var(--color-header-bg);
+  height: 68px;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.tecnm-logo {
+  height: 60px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+/* Separadores verticales translúcidos */
+.header-divider {
+  width: 1px;
+  height: 40px;
+  background-color: rgba(255, 255, 255, 0.28);
+  margin: 0 1.25rem;
+}
+
+.header-titles {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.header-app-name {
+  color: #ffffff;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  line-height: 1.15;
+}
+
+.header-user-panel {
+  color: var(--color-header-sub);
+  font-size: 0.95rem;
+  font-weight: 400;
+  margin-top: 2px;
+}
+
+/* ============================================================
+   MENÚ DE USUARIO Y DROPDOWN (DERECHA)
+   ============================================================ */
+.header-right {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.user-menu-wrapper {
+  position: relative;
+}
+
+/* Botón cápsula del usuario */
+.user-badge-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0.4rem 0.6rem;
+  border-radius: 9999px;
+  transition: background-color 0.2s ease;
+}
+
+.user-badge-btn:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.user-icon {
+  color: #ffffff;
+  font-size: 28px;
+}
+
+.user-name {
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.caret-icon {
+  color: #ffffff;
+  font-size: 22px;
+  transition: transform 0.2s ease;
+}
+
+/* Tarjeta flotante del Menú Desplegable */
+.user-dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  background-color: #ffffff;
+  min-width: 175px;
+  border-radius: 8px;
+  padding: 0.4rem;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25), 0 8px 10px -6px rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  z-index: 100;
+}
+
+.user-dropdown-menu.show {
+  display: block;
+  animation: fadeInMenu 0.15s ease-out;
+}
+
+@keyframes fadeInMenu {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Botón 'Cerrar sesión' dentro del dropdown */
+.dropdown-action-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.9rem;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #b91c1c;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, color 0.15s ease;
+  text-align: left;
+}
+
+.dropdown-action-btn:hover {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+.logout-icon {
+  font-size: 20px;
+}
+
+/* ============================================================
+   LAYOUT (SIDEBAR + MAIN)
+   ============================================================ */
+.app-body {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 68px);
+}
+
+/* SIDEBAR IZQUIERDA */
+.sidebar {
+  width: 220px;
+  background-color: var(--color-sidebar-bg);
+  flex-shrink: 0;
+  padding-top: 1rem;
+}
+
+.sidebar-nav ul {
+  list-style: none;
+}
+
+.sidebar-nav li {
+  margin-bottom: 0.25rem;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.75rem 1.25rem;
+  text-decoration: none;
+  color: var(--color-navy-text);
+  font-size: 1rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease;
+}
+
+.nav-icon {
+  font-size: 26px;
+  color: var(--color-navy-text);
+}
+
+.icon-filled {
+  font-variation-settings: 'FILL' 1;
+}
+
+/* ESTADO ACTIVO */
+.nav-item.active {
+  background-color: var(--color-sidebar-active);
+  font-weight: 700;
+  border-radius: 0 16px 16px 0;
+}
+
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background-color: var(--color-active-bar);
+  border-radius: 0 4px 4px 0;
+}
+
+.nav-item:not(.active):hover {
+  background-color: rgba(210, 227, 252, 0.45);
+}
+
+/* ============================================================
+   CONTENIDO PRINCIPAL
+   ============================================================ */
+.main-content {
+  flex: 1;
+  background-color: #ffffff;
+  padding: 1.5rem 2.25rem;
+  overflow-y: auto;
+}
+
+.page-title {
+  color: var(--color-navy-text);
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  margin-bottom: 0.25rem;
+}
+
+.section-divider {
+  border: none;
+  height: 1.5px;
+  background-color: var(--color-divider);
+  margin: 1.1rem 0 1.5rem 0;
+}
+
+/* ============================================================
+   SECCIONES Y ENCABEZADOS DE ÁREA
+   ============================================================ */
+.area-group {
+  margin-bottom: 1.5rem;
+}
+
+.area-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.area-title {
+  color: var(--color-navy-text);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.see-all-link {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--color-see-all);
+  text-decoration: none;
+  font-size: 1.05rem;
+  font-weight: 800;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.see-all-link .arrow {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.see-all-link:hover {
+  color: var(--color-navy-text);
+  transform: translateX(2px);
+}
+
+/* ============================================================
+   REJILLA Y TARJETAS DE PROYECTO
+   ============================================================ */
+.cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.4rem;
+}
+
+.project-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.card-visual {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card-visual:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(22, 54, 92, 0.12);
+}
+
+.card-top-accent {
+  background-color: var(--color-card-top);
+  height: 86px;
+  position: relative;
+  padding: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-download {
+  background-color: var(--color-btn-download);
+  color: #ffffff;
+  border: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  transition: background-color 0.15s, transform 0.1s;
+}
+
+.btn-download .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.btn-download:hover {
+  background-color: #23528f;
+  transform: scale(1.08);
+}
+
+.card-title-box {
+  background-color: var(--color-card-bottom);
+  padding: 14px 12px 16px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.project-title {
+  color: #000000;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+}
+
+.card-meta {
+  margin-top: 0.55rem;
+  font-size: 0.84rem;
+  color: var(--color-meta-text);
+  line-height: 1.35;
+  padding-left: 2px;
+}
+
+.meta-label {
+  color: #17365d;
+  font-weight: 700;
+}
+
+.meta-value {
+  color: #4b6485;
+}
+
+/* ============================================================
+   RESPONSIVIDAD (TABLETS Y MÓVILES)
+   ============================================================ */
+@media (max-width: 1200px) {
+  .cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .app-body {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    padding: 0.5rem 0;
+  }
+
+  .sidebar-nav ul {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .nav-item {
+    border-radius: 8px;
+    padding: 0.5rem 0.85rem;
+    font-size: 0.9rem;
+  }
+
+  .nav-item.active::before {
+    display: none;
+  }
+
+  .cards-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .main-content {
+    padding: 1rem;
+  }
+}

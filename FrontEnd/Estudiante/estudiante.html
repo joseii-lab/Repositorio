@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Repositorio de proyectos - Panel de Estudiante</title>
+  <link rel="stylesheet" href="estudiante.css">
+  <!-- Iconos de Material Symbols (Google Fonts) -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO SUPERIOR ================= -->
+  <header class="app-header">
+    <div class="header-left">
+      <!-- Escudo oficial TecNM -->
+      <img src="https://6ad41bfe106919c03a90dd1b.imgix.net/sandbox/LogoTEC.png" alt="Logo TecNM" class="tecnm-logo" />
+
+      <div class="header-divider"></div>
+
+      <!-- Título de la aplicación y rol -->
+      <div class="header-titles">
+        <h1 class="header-app-name">Repositorio de proyectos</h1>
+        <span class="header-user-panel">Panel de Estudiante</span>
+      </div>
+    </div>
+
+    <!-- Menú de Usuario con Dropdown (Derecha) -->
+    <div class="header-right">
+      <div class="header-divider"></div>
+      
+      <!-- Contenedor del Dropdown -->
+      <div class="user-menu-wrapper">
+        <button type="button" class="user-badge-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" title="Opciones de cuenta">
+          <span class="material-symbols-outlined user-icon">person</span>
+          <span class="user-name">Estudiante</span>
+          <span class="material-symbols-outlined caret-icon" id="caretIcon">arrow_drop_down</span>
+        </button>
+
+        <!-- Tarjeta desplegable: Cerrar Sesión -->
+        <div class="user-dropdown-menu" id="userDropdown">
+          <button type="button" class="dropdown-action-btn" id="logoutBtn">
+            <span class="material-symbols-outlined logout-icon">logout</span>
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= LAYOUT (SIDEBAR + MAIN) ================= -->
+  <div class="app-body">
+
+    <!-- BARRA LATERAL (SIDEBAR) -->
+    <aside class="sidebar">
+      <nav class="sidebar-nav">
+        <ul>
+          <li>
+            <a href="estudiante.html" class="nav-item active">
+              <span class="material-symbols-outlined nav-icon icon-filled">home</span>
+              <span class="nav-text">Inicio</span>
+            </a>
+          </li>
+          <li>
+            <a href="BuscarTrabajoEstudiante.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon">search</span>
+              <span class="nav-text">Buscar trabajos</span>
+            </a>
+          </li>
+          <li>
+            <a href="MisProyectos.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">folder</span>
+              <span class="nav-text">Mis proyectos</span>
+            </a>
+          </li>
+          <li>
+            <a href="SubirProyectoEstudiante.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon">cloud_upload</span>
+              <span class="nav-text">Subir proyectos</span>
+            </a>
+          </li>
+          <li>
+            <a href="PerfilEstudiante.html" class="nav-item">
+              <span class="material-symbols-outlined nav-icon icon-filled">person</span>
+              <span class="nav-text">Mi perfil</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="main-content">
+
+      <!-- TÍTULO PRINCIPAL -->
+      <h2 class="page-title">Trabajos de titulacion</h2>
+      <hr class="section-divider">
+
+      <!-- ================= SECCIÓN 1 ================= -->
+      <section class="area-group">
+        <div class="area-header">
+          <h3 class="area-title">(Nombre de area)</h3>
+          <a href="#ver-todos-1" class="see-all-link">
+            <span>Ver todos</span>
+            <span class="arrow">&rarr;</span>
+          </a>
+        </div>
+
+        <div class="cards-grid">
+          <!-- Tarjeta 1 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+
+          <!-- Tarjeta 2 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+
+          <!-- Tarjeta 3 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+
+          <!-- Tarjeta 4 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <hr class="section-divider">
+
+      <!-- ================= SECCIÓN 2 ================= -->
+      <section class="area-group">
+        <div class="area-header">
+          <h3 class="area-title">(Nombre de area)</h3>
+          <a href="#ver-todos-2" class="see-all-link">
+            <span>Ver todos</span>
+            <span class="arrow">&rarr;</span>
+          </a>
+        </div>
+
+        <div class="cards-grid">
+          <!-- Tarjeta 1 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+
+          <!-- Tarjeta 2 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+
+          <!-- Tarjeta 3 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+
+          <!-- Tarjeta 4 -->
+          <article class="project-item">
+            <div class="card-visual">
+              <div class="card-top-accent">
+                <button class="btn-download" title="Descargar documento">
+                  <span class="material-symbols-outlined">download</span>
+                </button>
+              </div>
+              <div class="card-title-box">
+                <h4 class="project-title">(Titulo del proyecto)</h4>
+              </div>
+            </div>
+            <div class="card-meta">
+              <p><strong class="meta-label">Autor:</strong> <span class="meta-value">(Nombre de autor)</span></p>
+              <p><strong class="meta-label">Fech.Publicacion:</strong> <span class="meta-value">##-##-####</span></p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+  <!-- ================= CONTROLADOR MODULAR DE SESIÓN Y MENÚ ================= -->
+  <script src="../js/session-manager.js"></script>
+
+</body>
+</html>
