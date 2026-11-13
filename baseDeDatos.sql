@@ -58,7 +58,9 @@ GO
 
 INSERT INTO usuarios (correoInstitucional, contrasenaHash, idRol, estado, fechaCreacion) 
 VALUES
-    (N'admin.repo@chetumal.tecnm.mx', N'8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 3, N'Activo', '2026-10-09');
+    (N'admin.repo@chetumal.tecnm.mx', N'8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 3, N'Activo', '2026-10-09'),
+    (N'a21390888@chetumal.tecnm.mx', N'8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 1, N'Activo', '2026-10-09');
+
 GO
 
 CREATE TABLE nivelAcademico (
@@ -233,9 +235,12 @@ CREATE TABLE estudiantes (
     CONSTRAINT fkEstudianteGrupo   FOREIGN KEY (idGrupo)   REFERENCES grupos (idGrupo)
 );
 GO
-
+INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, correoPersonal, fechaNacimiento, idCarrera, idGrupo) 
+VALUES
+    (N'21390888', NULL, N'Sofia', N'Balam', N'Cetz', N'a21390888@chetumal.tecnm.mx', N'sofi@yahoo.com', '2003-01-30', 3, 4);
 -- Tabla estudiantes (registros limpios para presentacion)
 GO
+
 
 CREATE UNIQUE INDEX uxEstudianteUsuario ON estudiantes (idUsuario) WHERE idUsuario IS NOT NULL;
 GO
@@ -400,6 +405,7 @@ VALUES
     (N'Sistema de Egresados', N'https://egresados.chetumal.tecnm.mx/api', N'hash_key_egr_012', N'Inactivo', '2026-05-10 16:45:00');
 GO
 
+--Modificación: agregue el estudiante sofia-13/11/26 en tabla estudiante y usuario-marifer
 
 --------------------------------------------------------------------------------
 -- 5. �NDICES, TRIGGERS Y VISTAS

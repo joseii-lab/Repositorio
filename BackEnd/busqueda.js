@@ -42,9 +42,12 @@ router.get('/trabajos', async (req, res) => {
         if (idTag) {
             consulta += ` INNER JOIN trabajoTags tt ON t.idTrabajo = tt.idTrabajo `;
         }
-
-        consulta += ` WHERE 1=1 `; // "1=1" es un truco para poder agregar más condiciones con AND
-
+        // [Marifer - Sprint 3] La búsqueda solo incluye trabajos Publicados y de visibilidad Pública.
+        // Antes devolvía todos los trabajos, incluidos los pendientes, rechazados y privados.
+        // Los filtros opcionales de abajo (texto y tag) se agregan con AND.
+        consulta += ` WHERE t.estadoPublicacion = N'Publicado' AND t.visibilidad = N'Publico' `;
+        
+        
         // Si el usuario escribió texto en el buscador
         if (texto) {
             consulta += ` AND (t.titulo LIKE @texto OR t.resumen LIKE @texto) `;

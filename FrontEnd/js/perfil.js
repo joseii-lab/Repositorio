@@ -9,6 +9,30 @@
  * ============================================================================
  */
 
+// [Marifer - Sprint 3] Edad mínima permitida para registrar la fecha de nacimiento.
+// Debe coincidir con EDAD_MINIMA de BackEnd/perfil.js.
+const EDAD_MINIMA = 15;
+// Calcula la edad en años cumplidos (AAAA-MM-DD). Devuelve null si la fecha es inválida o no existe.
+// Es la misma lógica que en el backend, para avisar al usuario antes de enviar el formulario.
+function calcularEdad(texto, hoy = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(texto));
+  if (!m) return null;
+  const a = +m[1], mes = +m[2], d = +m[3];
+  const f = new Date(a, mes - 1, d);
+  if (f.getFullYear() !== a || f.getMonth() !== mes - 1 || f.getDate() !== d) return null; // fecha inexistente
+  let edad = hoy.getFullYear() - a;
+  if (hoy.getMonth() + 1 < mes || (hoy.getMonth() + 1 === mes && hoy.getDate() < d)) edad--;
+  return edad;
+}
+//[Marifer - Sprint 3]- Devuelve la fecha más reciente que se puede elegir (hoy hace 15 años) en formato AAAA-MM-DD.
+// Se usa en el atributo "max" del calendario para bloquear fechas de personas menores de 15.
+function fechaMaxima() {
+  const h = new Date();
+  const y = h.getFullYear() - EDAD_MINIMA;
+  return `${y}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+}
+
+
 (function () {
   'use strict';
 
@@ -29,6 +53,20 @@
       month: 'long',
       day: 'numeric'
     });
+  }
+  // [Marifer - Sprint 3] Muestra la fecha de nacimiento sin que la zona horaria la mueva un día.
+  // Una fecha sin hora se interpreta como medianoche UTC; por eso se formatea también en UTC.
+  // agrege la funcion en asignarTexto('valFechaNacimiento'..... y if (payload.fechaNacimiento)...
+  function formatearFechaNacimiento(fechaStr) {
+    if (!fechaStr) return 'N/A';
+    const fecha = new Date(fechaStr);
+    if (isNaN(fecha.getTime())) return 'N/A';
+    return fecha.toLocaleDateString('es-MX', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      timeZone: 'UTC'
+    }); 
   }
 
   /**
@@ -97,7 +135,7 @@
       asignarTexto('valCorreoInstitucional', datos.correoInstitucional);
       asignarTexto('valCorreo', datos.correoInstitucional); // Para vistas de Docente y Admin
       asignarTexto('valTelefono', datos.telefono);
-      asignarTexto('valFechaNacimiento', formatearFecha(datos.fechaNacimiento));
+      asignarTexto('valFechaNacimiento', formatearFechaNacimiento(datos.fechaNacimiento));
       asignarTexto('valCarrera', datos.carrera);
       asignarTexto('valGrupo', datos.grupo);
       asignarTexto('valDepartamento', datos.departamento);
@@ -163,10 +201,10 @@
               <label for="inputEditCorreoPersonal" style="font-size: 0.88rem; font-weight: 600; color: #1e293b;">Correo Personal:</label>
               <input type="email" id="inputEditCorreoPersonal" placeholder="ejemplo@gmail.com" style="height: 40px; padding: 0 0.8rem; border: 1.5px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; outline: none;" />
             </div>
-
+            <!-- [Marifer - Sprint 3] max bloquea en el calendario las fechas de menores de 15 años -->
             <div id="campoModalFechaNacimiento" style="display: flex; flex-direction: column; gap: 0.35rem;">
               <label for="inputEditFechaNacimiento" style="font-size: 0.88rem; font-weight: 600; color: #1e293b;">Fecha de Nacimiento:</label>
-              <input type="date" id="inputEditFechaNacimiento" style="height: 40px; padding: 0 0.8rem; border: 1.5px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; outline: none;" />
+              <input type="date" id="inputEditFechaNacimiento" max="${fechaMaxima()}" style="height: 40px; padding: 0 0.8rem; border: 1.5px solid #cbd5e1; border-radius: 6px; font-size: 0.95rem; outline: none;" />
             </div>
 
             <div style="display: flex; justify-content: flex-end; gap: 0.8rem; margin-top: 0.6rem;">
@@ -232,6 +270,15 @@
         const nuevoTelefono = inputTel ? inputTel.value.trim() : '';
         const nuevoCorreoPersonal = inputCorreo ? inputCorreo.value.trim() : '';
         const nuevaFechaNacimiento = inputFecha ? inputFecha.value : '';
+        // [Marifer - Sprint 3] Verificación de edad antes de enviar al servidor.
+        // Si la fecha es inválida o la persona tiene menos de EDAD_MINIMA años, avisa y no guarda.
+        if (tieneFecha && nuevaFechaNacimiento) {
+          const edad = calcularEdad(nuevaFechaNacimiento);
+          if (edad === null || edad < EDAD_MINIMA) {
+            alert(`Debes tener al menos ${EDAD_MINIMA} años para registrar tu fecha de nacimiento.`);
+            return;
+          }
+        }
 
         const payload = {};
         if (nuevoTelefono) payload.telefono = nuevoTelefono;
@@ -268,7 +315,7 @@
           // Actualizar datos inmediatamente en la pantalla
           if (payload.telefono) asignarTexto('valTelefono', payload.telefono);
           if (payload.correoPersonal) asignarTexto('valCorreoPersonal', payload.correoPersonal);
-          if (payload.fechaNacimiento) asignarTexto('valFechaNacimiento', formatearFecha(payload.fechaNacimiento));
+          if (payload.fechaNacimiento) asignarTexto('valFechaNacimiento', formatearFechaNacimiento(payload.fechaNacimiento));
 
           cerrar();
           alert('¡Datos de perfil actualizados exitosamente!');

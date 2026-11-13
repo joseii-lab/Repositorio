@@ -28,6 +28,25 @@ const { sql, poolPromise } = require('./db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'clave_secreta_repositorio_tec_2026';
 
+// [Marifer - Sprint 3] Validación de edad mínima en la fecha de nacimiento del perfil.
+// Si la regla cambia en el futuro, solo hay que modificar este valor.
+const EDAD_MINIMA = 15;
+// Calcula la edad en años cumplidos a partir de un texto con formato AAAA-MM-DD.
+// Devuelve null si el texto no tiene ese formato o si la fecha no existe (ej. 2010-02-31).
+// Devuelve un número negativo si la fecha es futura; la validación lo rechaza porque es menor a EDAD_MINIMA.
+function calcularEdad(texto, hoy = new Date()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(texto));
+  if (!m) return null;
+  const a = +m[1], mes = +m[2], d = +m[3];
+  const f = new Date(a, mes - 1, d);
+  // Si JavaScript "corrige" la fecha (ej. 31 de febrero pasa a marzo), la fecha era inexistente
+  if (f.getFullYear() !== a || f.getMonth() !== mes - 1 || f.getDate() !== d) return null; // fecha inexistente
+  // [Marifer - Sprint 3] Restamos los años y descontamos 1 si todavía no ha pasado su cumpleaños este año
+  let edad = hoy.getFullYear() - a;
+  if (hoy.getMonth() + 1 < mes || (hoy.getMonth() + 1 === mes && hoy.getDate() < d)) edad--;
+  return edad;
+}
+
 /**
  * Middleware para validar el token JWT en las rutas de perfil
  */
@@ -261,9 +280,16 @@ router.put('/actualizar', verificarToken, async (req, res) => {
             }
 
             if (fechaNacimiento !== undefined && fechaNacimiento !== null && String(fechaNacimiento).trim() !== '') {
+                // [Marifer - Sprint 3] Verificación de edad en el servidor.
+                // Esta es la validación que realmente protege los datos: el frontend se puede saltar.
+                const edad = calcularEdad(String(fechaNacimiento).trim());
+                if (edad === null || edad < EDAD_MINIMA) {
+                    return res.status(400).json({ mensaje: `Debes tener al menos ${EDAD_MINIMA} años y la fecha de nacimiento debe ser válida.` });
+                    }
                 camposUpdate.push('fechaNacimiento = @fechaNacimiento');
                 requestEst.input('fechaNacimiento', sql.Date, new Date(fechaNacimiento));
             }
+
 
             if (camposUpdate.length > 0) {
                 await requestEst.query(`
