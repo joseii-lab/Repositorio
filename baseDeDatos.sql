@@ -23,7 +23,7 @@ USE Repositorio;
 GO
 
 --------------------------------------------------------------------------------
--- 1. TABLAS DE CATÁLOGOS E INDEPENDIENTES (Se crean e insertan primero)
+-- 1. TABLAS DE CAT�LOGOS E INDEPENDIENTES (Se crean e insertan primero)
 --------------------------------------------------------------------------------
 
 CREATE TABLE roles (
@@ -65,11 +65,11 @@ GO
 
 CREATE TABLE nivelAcademico (
     idNivel       INT IDENTITY(1,1) PRIMARY KEY,
-    descripcion   NVARCHAR(60) NOT NULL UNIQUE       -- Licenciatura, Maestría, Doctorado, Especialidad
+    descripcion   NVARCHAR(60) NOT NULL UNIQUE       -- Licenciatura, Maestr�a, Doctorado, Especialidad
 );
 GO
 
--- Insertamos TODOS los niveles académicos de una vez aquí
+-- Insertamos TODOS los niveles acad�micos de una vez aqu�
 INSERT INTO nivelAcademico (descripcion) 
 VALUES 
     (N'Especialidad'),
@@ -84,7 +84,7 @@ CREATE TABLE tipoTitulacion (
 );
 GO
 
--- Insertamos TODOS los tipos de titulación de una vez aquí
+-- Insertamos TODOS los tipos de titulaci�n de una vez aqu�
 INSERT INTO tipoTitulacion (nombreTipo) 
 VALUES 
     (N'Examen CENEVAL (EGEL)'),
@@ -352,7 +352,7 @@ GO
 
 
 --------------------------------------------------------------------------------
--- 4. SESIONES, BITÁCORAS E INTEGRACIONES API
+-- 4. SESIONES, BIT�CORAS E INTEGRACIONES API
 --------------------------------------------------------------------------------
 
 CREATE TABLE sesiones (
@@ -376,7 +376,7 @@ CREATE TABLE logsSistema (
     idUsuario           INT NULL,
     accion              NVARCHAR(100) NOT NULL,        -- LOGIN, ELIMINACION, MANTENIMIENTO...
     tablaAfectada       NVARCHAR(80)  NULL,
-    idRegistroAfectado  NVARCHAR(50)  NULL,            -- texto: soporta noControl y claves numéricas
+    idRegistroAfectado  NVARCHAR(50)  NULL,            -- texto: soporta noControl y claves num�ricas
     detalle             NVARCHAR(MAX) NULL,
     fechaEvento         DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT fkLogUsuario FOREIGN KEY (idUsuario) REFERENCES usuarios (idUsuario)
@@ -408,7 +408,7 @@ GO
 --Modificación: agregue el estudiante sofia-13/11/26 en tabla estudiante y usuario-marifer
 
 --------------------------------------------------------------------------------
--- 5. ÍNDICES, TRIGGERS Y VISTAS
+-- 5. �NDICES, TRIGGERS Y VISTAS
 --------------------------------------------------------------------------------
 
 CREATE INDEX idxUsuariosRol        ON usuarios (idRol);
@@ -483,3 +483,4 @@ OUTER APPLY (
 WHERE t.estadoPublicacion = N'Publicado'
   AND t.visibilidad = N'Publico';
 GO
+
