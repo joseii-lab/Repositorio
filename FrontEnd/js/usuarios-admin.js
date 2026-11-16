@@ -17,36 +17,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
             todosLosUsuarios = await res.json(); // <--- GUARDA LOS DATOS
             aplicarFiltros();
-            //const usuarios = await res.json();
-            
-            /**tbody.innerHTML = '';
-            if (usuarios.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No hay usuarios registrados.</td></tr>';
-                return;
-            }
-
-            usuarios.forEach(u => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${u.correoInstitucional.split('@')[0]}</td>
-                    <td>${u.correoInstitucional}</td>
-                    <td>N/A</td>
-                    <td>${u.rolNombre}</td>
-                    <td><span class="status-pill ${u.estado === 'Activo' ? 'status-approved' : 'status-rejected'}">${u.estado}</span></td>
-                    <td>Reciente</td>
-                    <td class="text-center">
-                        <button class="action-btn btn-edit" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}">
-                            <span class="material-symbols-outlined">edit</span>
-                        </button>
-                        <button class="action-btn btn-delete" data-id="${u.idUsuario}">
-                            <span class="material-symbols-outlined">delete</span>
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-
-            configurarBotonesAccion();**/
         } catch (error) {
             console.error('Error al cargar usuarios:', error);
             tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:red;">Error al cargar los datos.</td></tr>';
@@ -83,7 +53,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <td>N/A</td>
                 <td>${u.rolNombre}</td>
                 <td><span class="status-pill ${u.estado === 'Activo' ? 'status-approved' : 'status-rejected'}">${u.estado}</span></td>
-                <td>Reciente</td>
+                <td>${u.fechaCreacion || 'No disponible'}</td>
                 <td class="text-center">
                     <button class="action-btn btn-edit" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}">
                         <span class="material-symbols-outlined">edit</span>
@@ -200,16 +170,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const noControl = document.getElementById('noControl') ? document.getElementById('noControl').value.trim() : '';
                 const nombre = document.getElementById('nombreEst') ? document.getElementById('nombreEst').value.trim() : '';
                 const primerApellido = document.getElementById('apellidoEst') ? document.getElementById('apellidoEst').value.trim() : '';
+                const segundoApellido = document.getElementById('segundoApellidoEst') ? document.getElementById('segundoApellidoEst').value.trim() : '';
                 const idCarreraValor = document.getElementById('idCarrera') ? document.getElementById('idCarrera').value : '';
 
                 if (!noControl || !nombre || !primerApellido || !idCarreraValor) {
-                    alert('Por favor completa los campos del estudiante (matrícula, nombre, apellido y carrera).');
+                    alert('Por favor completa los campos del estudiante (matrícula, nombre, primer apellido y carrera).');
                     return;
                 }
 
                 datosUsuario.noControl = noControl;
                 datosUsuario.nombre = nombre;
                 datosUsuario.primerApellido = primerApellido;
+                datosUsuario.segundoApellido = segundoApellido || null;
                 datosUsuario.idCarrera = parseInt(idCarreraValor, 10);
             }
 
@@ -217,17 +189,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (idRol === 2) {
                 const nombre = document.getElementById('nombreDoc') ? document.getElementById('nombreDoc').value.trim() : '';
                 const primerApellido = document.getElementById('apellidoDoc') ? document.getElementById('apellidoDoc').value.trim() : '';
+                const segundoApellido = document.getElementById('segundoApellidoDoc') ? document.getElementById('segundoApellidoDoc').value.trim() : '';
                 const idDeptoValor = document.getElementById('idDepartamento') ? document.getElementById('idDepartamento').value : '';
                 const numeroEmpleado = document.getElementById('numeroEmpleadoDocente') ? document.getElementById('numeroEmpleadoDocente').value.trim() : '';
                 const idNivelValor = document.getElementById('idNivel') ? document.getElementById('idNivel').value : '';
 
                 if (!nombre || !primerApellido || !idDeptoValor) {
-                    alert('Por favor completa los campos del docente (nombre, apellido y departamento).');
+                    alert('Por favor completa los campos del docente (nombre, primer apellido y departamento).');
                     return;
                 }
 
                 datosUsuario.nombre = nombre;
                 datosUsuario.primerApellido = primerApellido;
+                datosUsuario.segundoApellido = segundoApellido || null;
                 datosUsuario.idDepartamento = parseInt(idDeptoValor, 10);
                 if (numeroEmpleado) {
                     datosUsuario.numeroEmpleado = numeroEmpleado;
@@ -263,7 +237,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     alert(`Error: ${data.mensaje}`);
                 }
             } catch (error) {
-                alert('Error de conexión al crear usuario.');
+                console.error('Error al crear usuario:', error);
+                alert('Error de conexión al crear usuario. Verifica que el servidor esté encendido.');
             } finally {
                 if (btnSubmit) {
                     btnSubmit.disabled = false;

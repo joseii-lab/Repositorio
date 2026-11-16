@@ -31,7 +31,12 @@ router.get('/', verificarAdmin, async (req, res) => {
     try {
         const pool = await poolPromise;
         const result = await pool.request().query(`
-            SELECT u.idUsuario, u.correoInstitucional, u.estado, r.nombre AS rolNombre 
+            SELECT 
+                u.idUsuario,
+                u.correoInstitucional,
+                u.estado,
+                CONVERT(VARCHAR(10), u.fechaCreacion, 103) AS fechaCreacion,
+                r.nombre AS rolNombre
             FROM usuarios u
             INNER JOIN roles r ON u.idRol = r.idRol
         `);
@@ -52,6 +57,7 @@ router.post('/', verificarAdmin, async (req, res) => {
         noControl, 
         nombre, 
         primerApellido, 
+        segundoApellido,
         idCarrera, 
         idDepartamento, 
         numeroEmpleado, 
@@ -61,6 +67,11 @@ router.post('/', verificarAdmin, async (req, res) => {
     if (!correoInstitucional || !password || !idRol) {
         return res.status(400).json({ mensaje: 'Faltan datos obligatorios (correo, contraseña o rol)' });
     }
+
+    // Si el segundo apellido viene vacío o solo con espacios, se guarda como null
+    const segundoApellidoFinal = (segundoApellido && segundoApellido.trim() !== '') 
+        ? segundoApellido.trim() 
+        : null;
 
     try {
         const pool = await poolPromise;
@@ -82,7 +93,7 @@ router.post('/', verificarAdmin, async (req, res) => {
         // 2. Si es Estudiante (Rol 1), insertar en la tabla estudiantes
         if (parseInt(idRol) === 1) {
             if (!noControl || !nombre || !primerApellido || !idCarrera) {
-                return res.status(400).json({ mensaje: 'Para estudiantes, faltan datos (matrícula, nombre, apellidos o carrera)' });
+                return res.status(400).json({ mensaje: 'Para estudiantes, faltan datos (matrícula, nombre, primer apellido o carrera)' });
             }
 
             await pool.request()
@@ -90,18 +101,19 @@ router.post('/', verificarAdmin, async (req, res) => {
                 .input('idUsuario', sql.Int, idUsuarioGenerado)
                 .input('nombre', sql.NVarChar(80), nombre)
                 .input('primerApellido', sql.NVarChar(80), primerApellido)
+                .input('segundoApellido', sql.NVarChar(80), segundoApellidoFinal)
                 .input('correo', sql.NVarChar(150), correoInstitucional)
                 .input('idCarrera', sql.Int, idCarrera)
                 .query(`
-                    INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, correoInstitucional, idCarrera)
-                    VALUES (@noControl, @idUsuario, @nombre, @primerApellido, @correo, @idCarrera)
+                    INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idCarrera)
+                    VALUES (@noControl, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idCarrera)
                 `);
         }
 
         // 3. Si es Docente (Rol 2), insertar en la tabla asesores
         if (parseInt(idRol) === 2) {
             if (!nombre || !primerApellido || !idDepartamento) {
-                return res.status(400).json({ mensaje: 'Para docentes, faltan datos (nombre, apellidos o departamento)' });
+                return res.status(400).json({ mensaje: 'Para docentes, faltan datos (nombre, primer apellido o departamento)' });
             }
 
             const idNivelParsed = idNivel ? parseInt(idNivel, 10) : null;
@@ -113,14 +125,15 @@ router.post('/', verificarAdmin, async (req, res) => {
                     .input('idUsuario', sql.Int, idUsuarioGenerado)
                     .input('nombre', sql.NVarChar(80), nombre)
                     .input('primerApellido', sql.NVarChar(80), primerApellido)
+                    .input('segundoApellido', sql.NVarChar(80), segundoApellidoFinal)
                     .input('correo', sql.NVarChar(150), correoInstitucional)
                     .input('idDepartamento', sql.Int, idDepartamento)
                     .input('idNivel', sql.Int, idNivelParsed)
                     .query(`
                         BEGIN TRY
                             SET IDENTITY_INSERT asesores ON;
-                            INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                            VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel);
+                            INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
+                            VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel);
                             SET IDENTITY_INSERT asesores OFF;
                         END TRY
                         BEGIN CATCH
@@ -133,12 +146,13 @@ router.post('/', verificarAdmin, async (req, res) => {
                     .input('idUsuario', sql.Int, idUsuarioGenerado)
                     .input('nombre', sql.NVarChar(80), nombre)
                     .input('primerApellido', sql.NVarChar(80), primerApellido)
+                    .input('segundoApellido', sql.NVarChar(80), segundoApellidoFinal)
                     .input('correo', sql.NVarChar(150), correoInstitucional)
                     .input('idDepartamento', sql.Int, idDepartamento)
                     .input('idNivel', sql.Int, idNivelParsed)
                     .query(`
-                        INSERT INTO asesores (idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                        VALUES (@idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel)
+                        INSERT INTO asesores (idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
+                        VALUES (@idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel)
                     `);
             }
         }
@@ -151,6 +165,7 @@ router.post('/', verificarAdmin, async (req, res) => {
         res.status(500).json({ mensaje: 'Error al crear usuario', error: error.message });
     }
 });
+
 // ==========================================
 // 3. ACTUALIZAR: Editar estado o rol
 // ==========================================
