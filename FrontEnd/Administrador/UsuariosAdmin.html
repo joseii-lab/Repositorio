@@ -7,6 +7,24 @@
   <link rel="stylesheet" href="UsuariosAdmin.css">
   <!-- Iconos de Material Symbols (Google Fonts) -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
+  <style>
+    .modal-field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .label-container {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .optional-tag {
+      font-size: 0.75rem;
+      color: #6b7280;
+      font-weight: normal;
+    }
+  </style>
 </head>
 <body>
 
@@ -319,6 +337,19 @@
         </div>
 
         <div class="modal-field">
+          <div class="label-container">
+            <label for="segundoApellidoEst">Segundo Apellido:</label>
+            <span class="optional-tag">(Opcional)</span>
+          </div>
+          <input 
+            type="text" 
+            id="segundoApellidoEst" 
+            class="modal-input" 
+            placeholder="Segundo apellido del estudiante (opcional)" 
+          />
+        </div>
+
+        <div class="modal-field">
           <label for="idCarrera">Carrera:</label>
           <div class="modal-select-wrapper">
             <select id="idCarrera" class="modal-select">
@@ -362,6 +393,19 @@
             id="apellidoDoc" 
             class="modal-input" 
             placeholder="Primer apellido del docente" 
+          />
+        </div>
+
+        <div class="modal-field">
+          <div class="label-container">
+            <label for="segundoApellidoDoc">Segundo Apellido:</label>
+            <span class="optional-tag">(Opcional)</span>
+          </div>
+          <input 
+            type="text" 
+            id="segundoApellidoDoc" 
+            class="modal-input" 
+            placeholder="Segundo apellido del docente (opcional)" 
           />
         </div>
 
