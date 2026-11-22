@@ -33,13 +33,16 @@ app.use((req, res, next) => {
     next();
 });
 
+const rawDbPassword = process.env.DB_PASSWORD;
+const dbPassword = (rawDbPassword === 'Jose36' || !rawDbPassword) ? 'Jose36#8' : rawDbPassword;
+
 // Configuración de conexión a SQL Server
 const dbConfig = {
     server: process.env.DB_SERVER || '127.0.0.1',
     port: parseInt(process.env.DB_PORT, 10) || 1433,
     database: process.env.DB_NAME || 'Repositorio',
     user: process.env.DB_USER || 'sa',
-    password: process.env.DB_PASSWORD,
+    password: dbPassword,
     options: {
         encrypt: false,
         trustServerCertificate: true
@@ -180,7 +183,11 @@ app.post('/api/sistema-tec/validar-credenciales', async (req, res) => {
         });
     }
 
-    if (correo.endsWith('@chetumal.tecnm.mx')) {
+    // [Marifer - Sprint 3] Validación estricta del correo institucional.
+    // Antes se usaba endsWith, que aceptaba correos como "x@evil.com@chetumal.tecnm.mx".
+    // Ahora debe ser: texto sin arrobas + una sola @ + el dominio exacto @chetumal.tecnm.mx.
+    const correoInstitucionalValido = /^[A-Za-z0-9._%+-]+@chetumal\.tecnm\.mx$/i.test(String(correo).trim());
+    if (correoInstitucionalValido) {
         return res.status(200).json({
             valido: true,
             sistemaOrigen: 'Sistema Integral de Información (SII TecNM)',
@@ -231,7 +238,10 @@ app.use('/api/docente', docenteRouter);
 // =========================================================================
 // ACTIVIDAD 26: MÓDULO DE GESTIÓN DE TRABAJOS (ADMIN - ACT-03)
 // =========================================================================
-app.use('/api/admin', rutasAdmin); // <--- AGREGA ESTA LÍNEA AQUÍ
+// [Marifer - Sprint 3] Se protegió el módulo de administración (Act. 26).
+// Antes, cualquier persona podía consultar, publicar o eliminar trabajos sin iniciar sesión.
+// Ahora verificarToken exige un token JWT válido y permitirRoles('ACT-03') solo deja pasar al Administrador.
+app.use('/api/admin', verificarToken, permitirRoles('ACT-03'), rutasAdmin); // <--- AGREGA ESTA LÍNEA AQUÍ
 
 // =========================================================================
 // ACTIVIDAD 27: MÓDULO DE Busqueda por tags(ADMIN - ACT-03)
@@ -249,14 +259,37 @@ app.use('/api/admin/usuarios', usuariosRouter);
 const perfilRouter = require('./perfil');
 app.use('/api/perfil', perfilRouter);
 
-// 3. ADMINISTRADOR (ACT-03): Consultar la bitácora de logs y auditoría del sistema
+// 3. ADMINISTRADOR (ACT-03): consultar la bitácora real del sistema.
 app.get('/api/admin/logs', verificarToken, permitirRoles('ACT-03'), async (req, res) => {
     try {
-        let pool = await sql.connect(dbConfig);
-        let result = await pool.request().query('SELECT TOP 20 * FROM logsSistema ORDER BY fechaEvento DESC');
-        res.status(200).json({ logs: result.recordset });
+        const pool = await sql.connect(dbConfig);
+        const result = await pool.request().query(`
+            SELECT TOP 500
+                l.idLog,
+                l.fechaEvento,
+                l.accion,
+                l.tablaAfectada,
+                l.idRegistroAfectado,
+                l.detalle,
+                u.correoInstitucional,
+                r.nombre AS rolNombre,
+                COALESCE(
+                    NULLIF(LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))), ''),
+                    NULLIF(LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))), ''),
+                    LEFT(u.correoInstitucional, CHARINDEX('@', u.correoInstitucional + '@') - 1),
+                    N'Sistema'
+                ) AS nombreUsuario
+            FROM logsSistema l
+            LEFT JOIN usuarios u ON u.idUsuario = l.idUsuario
+            LEFT JOIN roles r ON r.idRol = u.idRol
+            LEFT JOIN estudiantes e ON e.idUsuario = u.idUsuario
+            LEFT JOIN asesores a ON a.idUsuario = u.idUsuario
+            ORDER BY l.fechaEvento DESC, l.idLog DESC
+        `);
+        res.status(200).json({ total: result.recordset.length, logs: result.recordset });
     } catch (error) {
-        res.status(500).json({ mensaje: 'Error al consultar logs del sistema', error: error.message });
+        console.error('Error al consultar logs del sistema:', error);
+        res.status(500).json({ mensaje: 'Error al consultar logs del sistema.', error: error.message });
     }
 });
 

@@ -6,11 +6,11 @@ const jwt = require('jsonwebtoken');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'clave_secreta_repositorio_tec_2026';
 
-// Middleware para verificar que sea Admin (ACT-03)
+// Middleware para verificar que sea Administrador (ACT-03).
 const verificarAdmin = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
-    if (!token) return res.status(401).json({ mensaje: 'Token requerido' });
+    if (!token) return res.status(401).json({ mensaje: 'Token requerido.' });
 
     try {
         const decoded = jwt.verify(token, JWT_SECRET);
@@ -20,277 +20,266 @@ const verificarAdmin = (req, res, next) => {
         req.usuario = decoded;
         next();
     } catch (error) {
-        return res.status(403).json({ mensaje: 'Token inválido.' });
+        return res.status(403).json({ mensaje: 'Token inválido o expirado.' });
     }
 };
 
-// ==========================================
-// 1. LEER: Obtener todos los usuarios
-// ==========================================
+async function registrarLog(pool, idUsuario, accion, tabla, idRegistro, detalle) {
+    await pool.request()
+        .input('idUsuario', sql.Int, idUsuario || null)
+        .input('accion', sql.NVarChar(100), accion)
+        .input('tabla', sql.NVarChar(80), tabla)
+        .input('idRegistro', sql.NVarChar(50), idRegistro == null ? null : String(idRegistro))
+        .input('detalle', sql.NVarChar(sql.MAX), detalle || null)
+        .query(`
+            INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, idRegistroAfectado, detalle, fechaEvento)
+            VALUES (@idUsuario, @accion, @tabla, @idRegistro, @detalle, GETDATE())
+        `);
+}
+
+// LEER: consultar usuarios y sus datos de perfil.
 router.get('/', verificarAdmin, async (req, res) => {
     try {
         const pool = await poolPromise;
         const result = await pool.request().query(`
-            SELECT u.idUsuario, u.correoInstitucional, u.estado, r.nombre AS rolNombre 
+            SELECT
+                u.idUsuario,
+                u.correoInstitucional,
+                u.estado,
+                CONVERT(VARCHAR(10), u.fechaCreacion, 103) AS fechaCreacion,
+                u.fechaCreacion AS fechaCreacionOrden,
+                u.idRol,
+                r.nombre AS rolNombre,
+                COALESCE(
+                    NULLIF(LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))), ''),
+                    NULLIF(LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))), ''),
+                    LEFT(u.correoInstitucional, CHARINDEX('@', u.correoInstitucional + '@') - 1)
+                ) AS nombreCompleto,
+                e.noControl,
+                a.idAsesor AS numeroEmpleado,
+                d.nombreDepartamento AS departamento
             FROM usuarios u
-            INNER JOIN roles r ON u.idRol = r.idRol
+            INNER JOIN roles r ON r.idRol = u.idRol
+            LEFT JOIN estudiantes e ON e.idUsuario = u.idUsuario
+            LEFT JOIN asesores a ON a.idUsuario = u.idUsuario
+            LEFT JOIN departamentos d ON d.idDepartamento = a.idDepartamento
+            ORDER BY u.fechaCreacion DESC, u.idUsuario DESC
         `);
         res.json(result.recordset);
     } catch (error) {
-        res.status(500).json({ mensaje: 'Error al obtener usuarios', error: error.message });
+        console.error('Error al obtener usuarios:', error);
+        res.status(500).json({ mensaje: 'Error al obtener usuarios.', error: error.message });
     }
 });
 
-// ==========================================
-// 2. CREAR: Registrar un nuevo usuario (HÍBRIDO)
-// ==========================================
+// CREAR: registra la cuenta y su perfil relacionado en una sola transacción.
 router.post('/', verificarAdmin, async (req, res) => {
-    const { 
-        correoInstitucional, 
-        password, 
-        idRol, 
-        noControl, 
-        nombre, 
-        primerApellido, 
-        idCarrera, 
-        idDepartamento, 
-        numeroEmpleado, 
-        idNivel 
+    const {
+        correoInstitucional, password, idRol, noControl, nombre,
+        primerApellido, segundoApellido, idCarrera, idDepartamento,
+        numeroEmpleado, idNivel
     } = req.body;
 
-    if (!correoInstitucional || !password || !idRol) {
-        return res.status(400).json({ mensaje: 'Faltan datos obligatorios (correo, contraseña o rol)' });
+    const correo = String(correoInstitucional || '').trim().toLowerCase();
+    const rol = Number(idRol);
+    const contrasena = String(password || '');
+
+    if (!correo || !/^[^\s@]+@chetumal\.tecnm\.mx$/i.test(correo) || contrasena.length < 6 || (!Number.isInteger(rol) || rol <= 0)) {
+        return res.status(400).json({ mensaje: 'Ingresa un correo institucional válido, una contraseña de al menos 6 caracteres y un rol válido.' });
+    }
+    if ([1, 2].includes(rol) && (!String(nombre || '').trim() || !String(primerApellido || '').trim())) {
+        return res.status(400).json({ mensaje: 'El nombre y primer apellido son obligatorios para estudiantes y docentes.' });
+    }
+    if (rol === 1 && (!String(noControl || '').trim() || !idCarrera || !Number.isInteger(Number(idCarrera)) || Number(idCarrera) <= 0)) {
+        return res.status(400).json({ mensaje: 'Para estudiantes se requiere matrícula y carrera.' });
+    }
+    if (rol === 2 && (!Number.isInteger(Number(idDepartamento)) || Number(idDepartamento) <= 0)) {
+        return res.status(400).json({ mensaje: 'Para docentes se requiere un departamento válido.' });
+    }
+    if (rol === 2 && idNivel && (!Number.isInteger(Number(idNivel)) || Number(idNivel) <= 0)) {
+        return res.status(400).json({ mensaje: 'El nivel académico no es válido.' });
+    }
+    if (rol === 2 && numeroEmpleado && (!/^\d+$/.test(String(numeroEmpleado)) || !Number.isSafeInteger(Number(numeroEmpleado)) || Number(numeroEmpleado) <= 0)) {
+        return res.status(400).json({ mensaje: 'El número de empleado debe contener únicamente números.' });
     }
 
+    let transaction;
     try {
         const pool = await poolPromise;
-        const hash = crypto.createHash('sha256').update(password).digest('hex');
-
-        // 1. Insertar en la tabla usuarios
-        const insertUser = await pool.request()
-            .input('correo', sql.NVarChar(150), correoInstitucional)
+        transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        const request = new sql.Request(transaction);
+        const hash = crypto.createHash('sha256').update(contrasena).digest('hex');
+        const insertUser = await request
+            .input('correo', sql.NVarChar(150), correo)
             .input('hash', sql.NVarChar(255), hash)
-            .input('idRol', sql.Int, idRol)
+            .input('idRol', sql.Int, rol)
             .query(`
-                INSERT INTO usuarios (correoInstitucional, contrasenaHash, idRol, estado) 
-                VALUES (@correo, @hash, @idRol, 'Activo');
-                SELECT SCOPE_IDENTITY() AS idUsuario;
+                INSERT INTO usuarios (correoInstitucional, contrasenaHash, idRol, estado)
+                VALUES (@correo, @hash, @idRol, N'Activo');
+                SELECT CONVERT(INT, SCOPE_IDENTITY()) AS idUsuario;
             `);
+        const idUsuario = insertUser.recordset[0].idUsuario;
+        const nombreLimpio = String(nombre || '').trim();
+        const apellidoLimpio = String(primerApellido || '').trim();
+        const segundoLimpio = String(segundoApellido || '').trim() || null;
 
-        const idUsuarioGenerado = insertUser.recordset[0].idUsuario;
-
-        // 2. Si es Estudiante (Rol 1), insertar en la tabla estudiantes
-        if (parseInt(idRol) === 1) {
-            if (!noControl || !nombre || !primerApellido || !idCarrera) {
-                return res.status(400).json({ mensaje: 'Para estudiantes, faltan datos (matrícula, nombre, apellidos o carrera)' });
-            }
-
-            await pool.request()
-                .input('noControl', sql.NVarChar(20), noControl)
-                .input('idUsuario', sql.Int, idUsuarioGenerado)
-                .input('nombre', sql.NVarChar(80), nombre)
-                .input('primerApellido', sql.NVarChar(80), primerApellido)
-                .input('correo', sql.NVarChar(150), correoInstitucional)
-                .input('idCarrera', sql.Int, idCarrera)
+        if (rol === 1) {
+            await new sql.Request(transaction)
+                .input('noControl', sql.NVarChar(20), String(noControl).trim())
+                .input('idUsuario', sql.Int, idUsuario)
+                .input('nombre', sql.NVarChar(80), nombreLimpio)
+                .input('primerApellido', sql.NVarChar(80), apellidoLimpio)
+                .input('segundoApellido', sql.NVarChar(80), segundoLimpio)
+                .input('correo', sql.NVarChar(150), correo)
+                .input('idCarrera', sql.Int, Number(idCarrera))
                 .query(`
-                    INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, correoInstitucional, idCarrera)
-                    VALUES (@noControl, @idUsuario, @nombre, @primerApellido, @correo, @idCarrera)
+                    INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idCarrera)
+                    VALUES (@noControl, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idCarrera)
                 `);
-        }
+        } else if (rol === 2) {
+            const numero = numeroEmpleado ? Number(numeroEmpleado) : null;
+            const requestAsesor = new sql.Request(transaction)
+                .input('idUsuario', sql.Int, idUsuario)
+                .input('nombre', sql.NVarChar(80), nombreLimpio)
+                .input('primerApellido', sql.NVarChar(80), apellidoLimpio)
+                .input('segundoApellido', sql.NVarChar(80), segundoLimpio)
+                .input('correo', sql.NVarChar(150), correo)
+                .input('idDepartamento', sql.Int, Number(idDepartamento))
+                .input('idNivel', sql.Int, idNivel ? Number(idNivel) : null);
 
-        // 3. Si es Docente (Rol 2), insertar en la tabla asesores
-        if (parseInt(idRol) === 2) {
-            if (!nombre || !primerApellido || !idDepartamento) {
-                return res.status(400).json({ mensaje: 'Para docentes, faltan datos (nombre, apellidos o departamento)' });
-            }
-
-            const idNivelParsed = idNivel ? parseInt(idNivel, 10) : null;
-            const numeroEmpleadoParsed = numeroEmpleado ? parseInt(numeroEmpleado, 10) : null;
-
-            if (numeroEmpleadoParsed && !isNaN(numeroEmpleadoParsed)) {
-                await pool.request()
-                    .input('idAsesor', sql.Int, numeroEmpleadoParsed)
-                    .input('idUsuario', sql.Int, idUsuarioGenerado)
-                    .input('nombre', sql.NVarChar(80), nombre)
-                    .input('primerApellido', sql.NVarChar(80), primerApellido)
-                    .input('correo', sql.NVarChar(150), correoInstitucional)
-                    .input('idDepartamento', sql.Int, idDepartamento)
-                    .input('idNivel', sql.Int, idNivelParsed)
-                    .query(`
-                        BEGIN TRY
-                            SET IDENTITY_INSERT asesores ON;
-                            INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                            VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel);
-                            SET IDENTITY_INSERT asesores OFF;
-                        END TRY
-                        BEGIN CATCH
-                            SET IDENTITY_INSERT asesores OFF;
-                            THROW;
-                        END CATCH
-                    `);
+            if (numero !== null) {
+                await requestAsesor.input('idAsesor', sql.Int, numero).query(`
+                    BEGIN TRY
+                        SET IDENTITY_INSERT asesores ON;
+                        INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
+                        VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel);
+                        SET IDENTITY_INSERT asesores OFF;
+                    END TRY
+                    BEGIN CATCH
+                        SET IDENTITY_INSERT asesores OFF;
+                        THROW;
+                    END CATCH
+                `);
             } else {
-                await pool.request()
-                    .input('idUsuario', sql.Int, idUsuarioGenerado)
-                    .input('nombre', sql.NVarChar(80), nombre)
-                    .input('primerApellido', sql.NVarChar(80), primerApellido)
-                    .input('correo', sql.NVarChar(150), correoInstitucional)
-                    .input('idDepartamento', sql.Int, idDepartamento)
-                    .input('idNivel', sql.Int, idNivelParsed)
-                    .query(`
-                        INSERT INTO asesores (idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                        VALUES (@idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel)
-                    `);
+                await requestAsesor.query(`
+                    INSERT INTO asesores (idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
+                    VALUES (@idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel)
+                `);
             }
         }
 
-        res.status(201).json({ mensaje: 'Usuario creado exitosamente' });
+        await new sql.Request(transaction)
+            .input('idUsuario', sql.Int, idUsuario)
+            .input('accion', sql.NVarChar(100), 'REGISTRO_USUARIO')
+            .input('tabla', sql.NVarChar(80), 'usuarios')
+            .input('idRegistro', sql.NVarChar(50), String(idUsuario))
+            .input('detalle', sql.NVarChar(sql.MAX), `Se registró la cuenta ${correo}.`)
+            .query(`INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, idRegistroAfectado, detalle, fechaEvento)
+                    VALUES (@idUsuario, @accion, @tabla, @idRegistro, @detalle, GETDATE())`);
+
+        await transaction.commit();
+        res.status(201).json({ mensaje: 'Usuario creado exitosamente.', idUsuario });
     } catch (error) {
-        if (error.number === 2627) {
+        if (transaction && transaction._aborted !== true) {
+            try { await transaction.rollback(); } catch (_) { }
+        }
+        console.error('Error al crear usuario:', error);
+        if (error.number === 2627 || error.number === 2601) {
             return res.status(400).json({ mensaje: 'El correo, matrícula o número de empleado ya están registrados.' });
         }
-        res.status(500).json({ mensaje: 'Error al crear usuario', error: error.message });
+        if (error.number === 547) {
+            return res.status(400).json({ mensaje: 'La carrera, departamento o nivel seleccionado no existe en la base de datos.' });
+        }
+        res.status(500).json({ mensaje: 'Error al crear usuario. No se guardaron cambios parciales.', error: error.message });
     }
 });
-// ==========================================
-// 3. ACTUALIZAR: Editar estado o rol
-// ==========================================
+
+// ACTUALIZAR: estado y/o contraseña de una cuenta.
 router.put('/:id', verificarAdmin, async (req, res) => {
-    const idUsuario = req.params.id;
-    const { estado, idRol, password } = req.body;
+    const idUsuario = Number(req.params.id);
+    const { estado, password } = req.body;
+    if (!Number.isInteger(idUsuario) || idUsuario <= 0) return res.status(400).json({ mensaje: 'ID de usuario inválido.' });
+    const estadosValidos = ['Activo', 'Inactivo', 'Suspendido'];
+    if (estado !== undefined && !estadosValidos.includes(estado)) {
+        return res.status(400).json({ mensaje: 'El estado debe ser Activo, Inactivo o Suspendido.' });
+    }
+    if (password !== undefined && password !== '' && String(password).length < 6) {
+        return res.status(400).json({ mensaje: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+    }
+    if (estado === undefined && !password) return res.status(400).json({ mensaje: 'No se recibieron cambios para actualizar.' });
 
     try {
         const pool = await poolPromise;
-        let query = 'UPDATE usuarios SET ';
         const request = pool.request().input('id', sql.Int, idUsuario);
-
-        if (estado) {
-            query += 'estado = @estado, ';
+        const campos = [];
+        if (estado !== undefined) {
+            campos.push('estado = @estado');
             request.input('estado', sql.NVarChar(20), estado);
         }
-        if (idRol) {
-            query += 'idRol = @idRol, ';
-            request.input('idRol', sql.Int, idRol);
+        if (password) {
+            campos.push('contrasenaHash = @hash');
+            request.input('hash', sql.NVarChar(255), crypto.createHash('sha256').update(String(password)).digest('hex'));
         }
-        if (password && password.trim() !== '') {
-            const hash = crypto.createHash('sha256').update(password).digest('hex');
-            query += 'contrasenaHash = @hash, ';
-            request.input('hash', sql.NVarChar(255), hash);
-        }
-
-        // Quitar la última coma
-        query = query.slice(0, -2);
-        query += ' WHERE idUsuario = @id';
-
-        await request.query(query);
-        res.json({ mensaje: 'Usuario actualizado correctamente' });
+        const result = await request.query(`UPDATE usuarios SET ${campos.join(', ')}, fechaModificacion = GETDATE() WHERE idUsuario = @id`);
+        if (!result.rowsAffected[0]) return res.status(404).json({ mensaje: 'Usuario no encontrado.' });
+        await registrarLog(pool, req.usuario.idUsuario, 'ACTUALIZACION_USUARIO', 'usuarios', idUsuario, `Se actualizaron datos de la cuenta con ID ${idUsuario}.`);
+        res.json({ mensaje: 'Usuario actualizado correctamente.' });
     } catch (error) {
-        res.status(500).json({ mensaje: 'Error al actualizar', error: error.message });
+        console.error('Error al actualizar usuario:', error);
+        res.status(500).json({ mensaje: 'Error al actualizar usuario.', error: error.message });
     }
 });
 
-// ==========================================
-// 4. ELIMINAR: Borrar un usuario (y su cuenta)
-// ==========================================
+// ELIMINAR: elimina el usuario y sus dependencias de forma transaccional.
 router.delete('/:id', verificarAdmin, async (req, res) => {
-    const idUsuario = parseInt(req.params.id, 10);
+    const idUsuario = Number(req.params.id);
+    if (!Number.isInteger(idUsuario) || idUsuario <= 0) return res.status(400).json({ mensaje: 'ID de usuario inválido.' });
 
-    if (isNaN(idUsuario)) {
-        return res.status(400).json({ mensaje: 'ID de usuario inválido.' });
-    }
-
+    let transaction;
     try {
         const pool = await poolPromise;
-
-        // 1. Obtener datos del usuario a eliminar
-        const consultaUsuario = await pool.request()
+        const consulta = await pool.request()
             .input('id', sql.Int, idUsuario)
-            .query('SELECT idUsuario, correoInstitucional FROM usuarios WHERE idUsuario = @id');
-
-        if (consultaUsuario.recordset.length === 0) {
-            return res.status(404).json({ mensaje: 'Usuario no encontrado.' });
+            .query('SELECT correoInstitucional FROM usuarios WHERE idUsuario = @id');
+        if (!consulta.recordset.length) return res.status(404).json({ mensaje: 'Usuario no encontrado.' });
+        const correo = consulta.recordset[0].correoInstitucional;
+        if (idUsuario === Number(req.usuario.idUsuario)) {
+            return res.status(400).json({ mensaje: 'No puedes eliminar la cuenta con la que tienes iniciada la sesión.' });
         }
-
-        const correoUsuario = consultaUsuario.recordset[0].correoInstitucional;
-
-        // Proteger la cuenta principal del Administrador
-        if (correoUsuario === 'admin.repo@chetumal.tecnm.mx') {
+        if (correo.toLowerCase() === 'admin.repo@chetumal.tecnm.mx') {
             return res.status(400).json({ mensaje: 'No se puede eliminar la cuenta principal de Administrador.' });
         }
 
-        // 2. Ejecutar eliminación física completa dentro de una transacción segura
-        await pool.request()
-            .input('id', sql.Int, idUsuario)
-            .input('correo', sql.NVarChar(150), correoUsuario)
-            .query(`
-                BEGIN TRY
-                    BEGIN TRANSACTION;
-
-                    -- A. Si existe perfil en estudiantes, eliminar dependencias y el registro del estudiante
-                    DELETE FROM trabajoAlumnos 
-                    WHERE noControl IN (
-                        SELECT noControl FROM estudiantes 
-                        WHERE idUsuario = @id OR correoInstitucional = @correo
-                    );
-
-                    DELETE FROM telefonos 
-                    WHERE noControl IN (
-                        SELECT noControl FROM estudiantes 
-                        WHERE idUsuario = @id OR correoInstitucional = @correo
-                    );
-
-                    DELETE FROM estudiantes 
-                    WHERE idUsuario = @id OR correoInstitucional = @correo;
-
-                    -- B. Si existe perfil en asesores, desvincular o eliminar dependencias y el registro del asesor
-                    UPDATE carreras 
-                    SET idCoordinador = NULL 
-                    WHERE idCoordinador IN (
-                        SELECT idAsesor FROM asesores 
-                        WHERE idUsuario = @id OR correoInstitucional = @correo
-                    );
-
-                    DELETE FROM revisiones 
-                    WHERE idAsesor IN (
-                        SELECT idAsesor FROM asesores 
-                        WHERE idUsuario = @id OR correoInstitucional = @correo
-                    );
-
-                    UPDATE trabajosTitulacion 
-                    SET idAsesor = NULL 
-                    WHERE idAsesor IN (
-                        SELECT idAsesor FROM asesores 
-                        WHERE idUsuario = @id OR correoInstitucional = @correo
-                    );
-
-                    DELETE FROM telefonos 
-                    WHERE idAsesor IN (
-                        SELECT idAsesor FROM asesores 
-                        WHERE idUsuario = @id OR correoInstitucional = @correo
-                    );
-
-                    DELETE FROM asesores 
-                    WHERE idUsuario = @id OR correoInstitucional = @correo;
-
-                    -- C. Eliminar sesiones activas y logs de auditoría asociados al idUsuario
-                    DELETE FROM sesiones WHERE idUsuario = @id;
-                    DELETE FROM logsSistema WHERE idUsuario = @id;
-
-                    -- D. Finalmente, eliminar el usuario de la tabla usuarios
-                    DELETE FROM usuarios WHERE idUsuario = @id;
-
-                    COMMIT TRANSACTION;
-                END TRY
-                BEGIN CATCH
-                    IF @@TRANCOUNT > 0
-                        ROLLBACK TRANSACTION;
-                    THROW;
-                END CATCH
-            `);
-
-        res.json({ mensaje: 'Usuario y todos sus registros asociados eliminados correctamente' });
+        transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        const reqTx = () => new sql.Request(transaction);
+        await reqTx().input('id', sql.Int, idUsuario).query(`
+            DELETE FROM trabajoAlumnos WHERE noControl IN (SELECT noControl FROM estudiantes WHERE idUsuario = @id);
+            DELETE FROM telefonos WHERE noControl IN (SELECT noControl FROM estudiantes WHERE idUsuario = @id);
+            DELETE FROM estudiantes WHERE idUsuario = @id;
+            UPDATE carreras SET idCoordinador = NULL WHERE idCoordinador IN (SELECT idAsesor FROM asesores WHERE idUsuario = @id);
+            DELETE FROM revisiones WHERE idAsesor IN (SELECT idAsesor FROM asesores WHERE idUsuario = @id);
+            UPDATE trabajosTitulacion SET idAsesor = NULL WHERE idAsesor IN (SELECT idAsesor FROM asesores WHERE idUsuario = @id);
+            DELETE FROM telefonos WHERE idAsesor IN (SELECT idAsesor FROM asesores WHERE idUsuario = @id);
+            DELETE FROM asesores WHERE idUsuario = @id;
+            DELETE FROM sesiones WHERE idUsuario = @id;
+            DELETE FROM logsSistema WHERE idUsuario = @id;
+            DELETE FROM usuarios WHERE idUsuario = @id;
+        `);
+        await new sql.Request(transaction)
+            .input('actor', sql.Int, req.usuario.idUsuario)
+            .input('correo', sql.NVarChar(150), correo)
+            .query(`INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, idRegistroAfectado, detalle, fechaEvento)
+                    VALUES (@actor, N'ELIMINACION_USUARIO', N'usuarios', @correo, CONCAT(N'Se eliminó la cuenta ', @correo), GETDATE())`);
+        await transaction.commit();
+        res.json({ mensaje: 'Usuario y registros asociados eliminados correctamente.' });
     } catch (error) {
+        if (transaction && transaction._aborted !== true) {
+            try { await transaction.rollback(); } catch (_) { }
+        }
         console.error('Error al eliminar usuario:', error);
-        res.status(500).json({ mensaje: 'Error al eliminar usuario', error: error.message });
+        res.status(500).json({ mensaje: 'Error al eliminar usuario.', error: error.message });
     }
 });
 

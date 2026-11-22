@@ -230,7 +230,10 @@ router.post('/evaluar-trabajo', verificarDocente, async (req, res) => {
         'pendiente': 'Pendiente',
         'aprobado': 'Aprobado',
         'requiere cambios': 'Requiere Cambios',
-        'rechazado': 'Rechazado'
+        'rechazado': 'Rechazado',
+        // Normalización para la opción 'En revision' enviada desde el select de RevisionesDocente.html
+        'en revision': 'Pendiente',
+        'en revisión': 'Pendiente'
     };
 
     const estadoNormalizado = mapaEstadosPermitidos[estadoRevision.trim().toLowerCase()];
@@ -291,8 +294,9 @@ router.post('/evaluar-trabajo', verificarDocente, async (req, res) => {
         const idRevisionGenerada = resultadoRevision.recordset[0].idRevision;
 
         // 6. Sincronizar el estado en la tabla 'trabajosTitulacion'
-        // Si el estado de la revisión es 'Aprobado', el estadoPublicacion del trabajo debe cambiar a 'Aprobado'
-        let nuevoEstadoPublicacion = 'En Revisión';
+        // NOTA: Se usa 'En Revision' sin acento para cumplir con la restricción ckTrabajoEstado de la base de datos
+        // Si el docente aprueba o rechaza, se actualiza el estado para que el alumno lo visualice de inmediato
+        let nuevoEstadoPublicacion = 'En Revision';
         if (estadoNormalizado === 'Aprobado') {
             nuevoEstadoPublicacion = 'Aprobado';
         } else if (estadoNormalizado === 'Rechazado') {

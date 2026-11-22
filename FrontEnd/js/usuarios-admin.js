@@ -12,44 +12,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 1. CARGAR USUARIOS (READ)
     async function cargarUsuarios() {
         try {
+            if (!token) throw new Error('No hay una sesión activa. Inicia sesión nuevamente.');
             const res = await fetch('http://localhost:3000/api/admin/usuarios', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
-            todosLosUsuarios = await res.json(); // <--- GUARDA LOS DATOS
+            const datos = await res.json();
+            if (!res.ok) throw new Error(datos.mensaje || 'No fue posible consultar los usuarios.');
+            todosLosUsuarios = Array.isArray(datos) ? datos : [];
             aplicarFiltros();
-            //const usuarios = await res.json();
-            
-            /**tbody.innerHTML = '';
-            if (usuarios.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No hay usuarios registrados.</td></tr>';
-                return;
-            }
-
-            usuarios.forEach(u => {
-                const tr = document.createElement('tr');
-                tr.innerHTML = `
-                    <td>${u.correoInstitucional.split('@')[0]}</td>
-                    <td>${u.correoInstitucional}</td>
-                    <td>N/A</td>
-                    <td>${u.rolNombre}</td>
-                    <td><span class="status-pill ${u.estado === 'Activo' ? 'status-approved' : 'status-rejected'}">${u.estado}</span></td>
-                    <td>Reciente</td>
-                    <td class="text-center">
-                        <button class="action-btn btn-edit" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}">
-                            <span class="material-symbols-outlined">edit</span>
-                        </button>
-                        <button class="action-btn btn-delete" data-id="${u.idUsuario}">
-                            <span class="material-symbols-outlined">delete</span>
-                        </button>
-                    </td>
-                `;
-                tbody.appendChild(tr);
-            });
-
-            configurarBotonesAccion();**/
         } catch (error) {
             console.error('Error al cargar usuarios:', error);
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:red;">Error al cargar los datos.</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:red;">${error.message || 'Error al cargar los datos.'}</td></tr>`;
         }
     }
 
@@ -60,13 +33,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         const filtroRol = document.getElementById('filterRol').value.toLowerCase();
         const filtroEstado = document.getElementById('filterEstado').value.toLowerCase();
+        const filtroFecha = document.getElementById('filterFecha')?.value || 'todos';
 
         const filtrados = todosLosUsuarios.filter(u => {
-            const coincideTexto = u.correoInstitucional.toLowerCase().includes(texto) || 
+            const coincideTexto = (u.correoInstitucional || '').toLowerCase().includes(texto) ||
+                                  (u.nombreCompleto || '').toLowerCase().includes(texto) ||
+                                  (u.noControl || '').toLowerCase().includes(texto) ||
                                   (u.rolNombre && u.rolNombre.toLowerCase().includes(texto));
             const coincideRol = (filtroRol === 'todos') || (u.rolNombre && u.rolNombre.toLowerCase().includes(filtroRol));
             const coincideEstado = (filtroEstado === 'todos') || (u.estado && u.estado.toLowerCase() === filtroEstado);
-            return coincideTexto && coincideRol && coincideEstado;
+            const fecha = u.fechaCreacionOrden ? new Date(u.fechaCreacionOrden) : null;
+            let coincideFecha = true;
+            if (fecha && filtroFecha === 'recientes') coincideFecha = (Date.now() - fecha.getTime()) <= 30 * 24 * 60 * 60 * 1000;
+            if (fecha && filtroFecha === 'antiguos') coincideFecha = (Date.now() - fecha.getTime()) > 30 * 24 * 60 * 60 * 1000;
+            return coincideTexto && coincideRol && coincideEstado && coincideFecha;
         });
 
         tbody.innerHTML = '';
@@ -78,12 +58,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         filtrados.forEach(u => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${u.correoInstitucional.split('@')[0]}</td>
+                <td>${u.nombreCompleto || u.correoInstitucional.split('@')[0]}</td>
                 <td>${u.correoInstitucional}</td>
-                <td>N/A</td>
+                <td>${u.noControl || u.numeroEmpleado || 'N/A'}</td>
                 <td>${u.rolNombre}</td>
                 <td><span class="status-pill ${u.estado === 'Activo' ? 'status-approved' : 'status-rejected'}">${u.estado}</span></td>
-                <td>Reciente</td>
+                <td>${u.fechaCreacion || 'No disponible'}</td>
                 <td class="text-center">
                     <button class="action-btn btn-edit" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}">
                         <span class="material-symbols-outlined">edit</span>
@@ -200,16 +180,18 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const noControl = document.getElementById('noControl') ? document.getElementById('noControl').value.trim() : '';
                 const nombre = document.getElementById('nombreEst') ? document.getElementById('nombreEst').value.trim() : '';
                 const primerApellido = document.getElementById('apellidoEst') ? document.getElementById('apellidoEst').value.trim() : '';
+                const segundoApellido = document.getElementById('segundoApellidoEst') ? document.getElementById('segundoApellidoEst').value.trim() : '';
                 const idCarreraValor = document.getElementById('idCarrera') ? document.getElementById('idCarrera').value : '';
 
                 if (!noControl || !nombre || !primerApellido || !idCarreraValor) {
-                    alert('Por favor completa los campos del estudiante (matrícula, nombre, apellido y carrera).');
+                    alert('Por favor completa los campos del estudiante (matrícula, nombre, primer apellido y carrera).');
                     return;
                 }
 
                 datosUsuario.noControl = noControl;
                 datosUsuario.nombre = nombre;
                 datosUsuario.primerApellido = primerApellido;
+                datosUsuario.segundoApellido = segundoApellido || null;
                 datosUsuario.idCarrera = parseInt(idCarreraValor, 10);
             }
 
@@ -217,17 +199,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (idRol === 2) {
                 const nombre = document.getElementById('nombreDoc') ? document.getElementById('nombreDoc').value.trim() : '';
                 const primerApellido = document.getElementById('apellidoDoc') ? document.getElementById('apellidoDoc').value.trim() : '';
+                const segundoApellido = document.getElementById('segundoApellidoDoc') ? document.getElementById('segundoApellidoDoc').value.trim() : '';
                 const idDeptoValor = document.getElementById('idDepartamento') ? document.getElementById('idDepartamento').value : '';
                 const numeroEmpleado = document.getElementById('numeroEmpleadoDocente') ? document.getElementById('numeroEmpleadoDocente').value.trim() : '';
                 const idNivelValor = document.getElementById('idNivel') ? document.getElementById('idNivel').value : '';
 
                 if (!nombre || !primerApellido || !idDeptoValor) {
-                    alert('Por favor completa los campos del docente (nombre, apellido y departamento).');
+                    alert('Por favor completa los campos del docente (nombre, primer apellido y departamento).');
                     return;
                 }
 
                 datosUsuario.nombre = nombre;
                 datosUsuario.primerApellido = primerApellido;
+                datosUsuario.segundoApellido = segundoApellido || null;
                 datosUsuario.idDepartamento = parseInt(idDeptoValor, 10);
                 if (numeroEmpleado) {
                     datosUsuario.numeroEmpleado = numeroEmpleado;
@@ -263,7 +247,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     alert(`Error: ${data.mensaje}`);
                 }
             } catch (error) {
-                alert('Error de conexión al crear usuario.');
+                console.error('Error al crear usuario:', error);
+                alert('Error de conexión al crear usuario. Verifica que el servidor esté encendido.');
             } finally {
                 if (btnSubmit) {
                     btnSubmit.disabled = false;
@@ -341,6 +326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelector('.search-input').addEventListener('input', aplicarFiltros);
     document.getElementById('filterRol').addEventListener('change', aplicarFiltros);
     document.getElementById('filterEstado').addEventListener('change', aplicarFiltros);
+    document.getElementById('filterFecha')?.addEventListener('change', aplicarFiltros);
     // Iniciar la carga al abrir la página
     cargarUsuarios();
 });

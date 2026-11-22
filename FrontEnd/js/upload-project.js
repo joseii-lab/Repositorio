@@ -159,7 +159,7 @@
       formData.append('resumen', document.getElementById('descripcion').value);
       
       const tipoSelect = document.getElementById('tipoProyecto');
-      formData.append('tipoTitulacion', tipoSelect.options[tipoSelect.selectedIndex].text);
+      formData.append('tipoTitulacion', tipoSelect.value);
       
       formData.append('idAsesor', document.getElementById('asesor').value);
       formData.append('noControl', localStorage.getItem('tecnm_ultima_matricula')); 

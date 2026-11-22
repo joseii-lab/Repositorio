@@ -172,87 +172,8 @@
               <th class="th-center">Acciones</th>
             </tr>
           </thead>
-          <tbody>
-            <!-- Fila 1 -->
-            <tr data-titulo="Sistema Web de Gestión de Inventarios y Almacén"
-                data-tipo="Tesis Profesional"
-                data-autor="Juan Pérez Gómez"
-                data-matricula="20390142"
-                data-fecha="14-05-2024"
-                data-depto="Sistemas y Computación"
-                data-asesor="Dr. Carlos Mendoza"
-                data-descripcion="El presente proyecto aborda el diseño, desarrollo e implementación de una plataforma web integral para el control de inventarios, optimización de entradas y salidas de materiales y generación automatizada de reportes estadísticos para el Instituto Tecnológico de Chetumal.">
-              <td>(Titulo de trabajo)</td>
-              <td>(Tipo de trabajo)</td>
-              <td>(Nombre del autor)</td>
-              <td>(Nombre del area)</td>
-              <td class="text-center">##-##-####</td>
-              <td class="text-center">## Paginas</td>
-              <td class="text-center">
-                <div class="actions-group">
-                  <button class="action-btn btn-view" title="Ver detalles">
-                    <span class="material-symbols-outlined">visibility</span>
-                  </button>
-                  <button class="action-btn" title="Descargar documento">
-                    <span class="material-symbols-outlined">download</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Fila 2 -->
-            <tr data-titulo="Plataforma de Repositorio Digital Institucional"
-                data-tipo="Residencia Profesional"
-                data-autor="María López Canul"
-                data-matricula="19390218"
-                data-fecha="02-11-2023"
-                data-depto="Ciencias Básicas"
-                data-asesor="M.C. Laura Morales"
-                data-descripcion="Centralización, indexación y consulta ágil de los proyectos de titulación y residencias profesionales generados por la comunidad estudiantil.">
-              <td>(Titulo de trabajo)</td>
-              <td>(Tipo de trabajo)</td>
-              <td>(Nombre del autor)</td>
-              <td>(Nombre del area)</td>
-              <td class="text-center">##-##-####</td>
-              <td class="text-center">## Paginas</td>
-              <td class="text-center">
-                <div class="actions-group">
-                  <button class="action-btn btn-view" title="Ver detalles">
-                    <span class="material-symbols-outlined">visibility</span>
-                  </button>
-                  <button class="action-btn" title="Descargar documento">
-                    <span class="material-symbols-outlined">download</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Fila 3 -->
-            <tr data-titulo="Clasificación Automática con Redes Neuronales"
-                data-tipo="Informe Técnico"
-                data-autor="Roberto Pech Ek"
-                data-matricula="21390455"
-                data-fecha="20-08-2024"
-                data-depto="Sistemas y Computación"
-                data-asesor="Ing. Manuel Ríos"
-                data-descripcion="Entrenamiento de redes neuronales convolucionales para el procesamiento y categorización automática de memorias y tesis profesionales.">
-              <td>(Titulo de trabajo)</td>
-              <td>(Tipo de trabajo)</td>
-              <td>(Nombre del autor)</td>
-              <td>(Nombre del area)</td>
-              <td class="text-center">##-##-####</td>
-              <td class="text-center">## Paginas</td>
-              <td class="text-center">
-                <div class="actions-group">
-                  <button class="action-btn btn-view" title="Ver detalles">
-                    <span class="material-symbols-outlined">visibility</span>
-                  </button>
-                  <button class="action-btn" title="Descargar documento">
-                    <span class="material-symbols-outlined">download</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
+          <tbody id="tablaTrabajosAdmin">
+            <tr><td colspan="7" style="text-align:center;">Cargando trabajos registrados...</td></tr>
           </tbody>
         </table>
       </section>
@@ -330,6 +251,7 @@
   <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
   <script src="../js/session-manager.js"></script>
   <script src="../js/table-detail.js"></script>
+  <script src="../js/trabajos-admin.js"></script>
   
 
 </body>
