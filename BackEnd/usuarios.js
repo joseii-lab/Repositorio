@@ -42,22 +42,7 @@ router.get('/', verificarAdmin, async (req, res) => {
     try {
         const pool = await poolPromise;
         const result = await pool.request().query(`
-            SELECT
-                u.idUsuario,
-                u.correoInstitucional,
-                u.estado,
-                CONVERT(VARCHAR(10), u.fechaCreacion, 103) AS fechaCreacion,
-                u.fechaCreacion AS fechaCreacionOrden,
-                u.idRol,
-                r.nombre AS rolNombre,
-                COALESCE(
-                    NULLIF(LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))), ''),
-                    NULLIF(LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))), ''),
-                    LEFT(u.correoInstitucional, CHARINDEX('@', u.correoInstitucional + '@') - 1)
-                ) AS nombreCompleto,
-                e.noControl,
-                a.idAsesor AS numeroEmpleado,
-                d.nombreDepartamento AS departamento
+            SELECT u.idUsuario, u.correoInstitucional, u.estado, r.nombre AS rolNombre 
             FROM usuarios u
             INNER JOIN roles r ON r.idRol = u.idRol
             LEFT JOIN estudiantes e ON e.idUsuario = u.idUsuario
@@ -74,10 +59,17 @@ router.get('/', verificarAdmin, async (req, res) => {
 
 // CREAR: registra la cuenta y su perfil relacionado en una sola transacción.
 router.post('/', verificarAdmin, async (req, res) => {
-    const {
-        correoInstitucional, password, idRol, noControl, nombre,
-        primerApellido, segundoApellido, idCarrera, idDepartamento,
-        numeroEmpleado, idNivel
+    const { 
+        correoInstitucional, 
+        password, 
+        idRol, 
+        noControl, 
+        nombre, 
+        primerApellido, 
+        idCarrera, 
+        idDepartamento, 
+        numeroEmpleado, 
+        idNivel 
     } = req.body;
 
     const correo = String(correoInstitucional || '').trim().toLowerCase();
@@ -103,7 +95,6 @@ router.post('/', verificarAdmin, async (req, res) => {
         return res.status(400).json({ mensaje: 'El número de empleado debe contener únicamente números.' });
     }
 
-    let transaction;
     try {
         const pool = await poolPromise;
         transaction = new sql.Transaction(pool);
@@ -119,53 +110,70 @@ router.post('/', verificarAdmin, async (req, res) => {
                 VALUES (@correo, @hash, @idRol, N'Activo');
                 SELECT CONVERT(INT, SCOPE_IDENTITY()) AS idUsuario;
             `);
-        const idUsuario = insertUser.recordset[0].idUsuario;
-        const nombreLimpio = String(nombre || '').trim();
-        const apellidoLimpio = String(primerApellido || '').trim();
-        const segundoLimpio = String(segundoApellido || '').trim() || null;
 
-        if (rol === 1) {
-            await new sql.Request(transaction)
-                .input('noControl', sql.NVarChar(20), String(noControl).trim())
-                .input('idUsuario', sql.Int, idUsuario)
-                .input('nombre', sql.NVarChar(80), nombreLimpio)
-                .input('primerApellido', sql.NVarChar(80), apellidoLimpio)
-                .input('segundoApellido', sql.NVarChar(80), segundoLimpio)
-                .input('correo', sql.NVarChar(150), correo)
-                .input('idCarrera', sql.Int, Number(idCarrera))
+        const idUsuarioGenerado = insertUser.recordset[0].idUsuario;
+
+        // 2. Si es Estudiante (Rol 1), insertar en la tabla estudiantes
+        if (parseInt(idRol) === 1) {
+            if (!noControl || !nombre || !primerApellido || !idCarrera) {
+                return res.status(400).json({ mensaje: 'Para estudiantes, faltan datos (matrícula, nombre, apellidos o carrera)' });
+            }
+
+            await pool.request()
+                .input('noControl', sql.NVarChar(20), noControl)
+                .input('idUsuario', sql.Int, idUsuarioGenerado)
+                .input('nombre', sql.NVarChar(80), nombre)
+                .input('primerApellido', sql.NVarChar(80), primerApellido)
+                .input('correo', sql.NVarChar(150), correoInstitucional)
+                .input('idCarrera', sql.Int, idCarrera)
                 .query(`
                     INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idCarrera)
                     VALUES (@noControl, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idCarrera)
                 `);
-        } else if (rol === 2) {
-            const numero = numeroEmpleado ? Number(numeroEmpleado) : null;
-            const requestAsesor = new sql.Request(transaction)
-                .input('idUsuario', sql.Int, idUsuario)
-                .input('nombre', sql.NVarChar(80), nombreLimpio)
-                .input('primerApellido', sql.NVarChar(80), apellidoLimpio)
-                .input('segundoApellido', sql.NVarChar(80), segundoLimpio)
-                .input('correo', sql.NVarChar(150), correo)
-                .input('idDepartamento', sql.Int, Number(idDepartamento))
-                .input('idNivel', sql.Int, idNivel ? Number(idNivel) : null);
+        }
 
-            if (numero !== null) {
-                await requestAsesor.input('idAsesor', sql.Int, numero).query(`
-                    BEGIN TRY
-                        SET IDENTITY_INSERT asesores ON;
-                        INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
-                        VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel);
-                        SET IDENTITY_INSERT asesores OFF;
-                    END TRY
-                    BEGIN CATCH
-                        SET IDENTITY_INSERT asesores OFF;
-                        THROW;
-                    END CATCH
-                `);
+        // 3. Si es Docente (Rol 2), insertar en la tabla asesores
+        if (parseInt(idRol) === 2) {
+            if (!nombre || !primerApellido || !idDepartamento) {
+                return res.status(400).json({ mensaje: 'Para docentes, faltan datos (nombre, apellidos o departamento)' });
+            }
+
+            const idNivelParsed = idNivel ? parseInt(idNivel, 10) : null;
+            const numeroEmpleadoParsed = numeroEmpleado ? parseInt(numeroEmpleado, 10) : null;
+
+            if (numeroEmpleadoParsed && !isNaN(numeroEmpleadoParsed)) {
+                await pool.request()
+                    .input('idAsesor', sql.Int, numeroEmpleadoParsed)
+                    .input('idUsuario', sql.Int, idUsuarioGenerado)
+                    .input('nombre', sql.NVarChar(80), nombre)
+                    .input('primerApellido', sql.NVarChar(80), primerApellido)
+                    .input('correo', sql.NVarChar(150), correoInstitucional)
+                    .input('idDepartamento', sql.Int, idDepartamento)
+                    .input('idNivel', sql.Int, idNivelParsed)
+                    .query(`
+                        BEGIN TRY
+                            SET IDENTITY_INSERT asesores ON;
+                            INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
+                            VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel);
+                            SET IDENTITY_INSERT asesores OFF;
+                        END TRY
+                        BEGIN CATCH
+                            SET IDENTITY_INSERT asesores OFF;
+                            THROW;
+                        END CATCH
+                    `);
             } else {
-                await requestAsesor.query(`
-                    INSERT INTO asesores (idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
-                    VALUES (@idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel)
-                `);
+                await pool.request()
+                    .input('idUsuario', sql.Int, idUsuarioGenerado)
+                    .input('nombre', sql.NVarChar(80), nombre)
+                    .input('primerApellido', sql.NVarChar(80), primerApellido)
+                    .input('correo', sql.NVarChar(150), correoInstitucional)
+                    .input('idDepartamento', sql.Int, idDepartamento)
+                    .input('idNivel', sql.Int, idNivelParsed)
+                    .query(`
+                        INSERT INTO asesores (idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
+                        VALUES (@idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel)
+                    `);
             }
         }
 
@@ -194,8 +202,9 @@ router.post('/', verificarAdmin, async (req, res) => {
         res.status(500).json({ mensaje: 'Error al crear usuario. No se guardaron cambios parciales.', error: error.message });
     }
 });
-
-// ACTUALIZAR: estado y/o contraseña de una cuenta.
+// ==========================================
+// 3. ACTUALIZAR: Editar estado o rol
+// ==========================================
 router.put('/:id', verificarAdmin, async (req, res) => {
     const idUsuario = Number(req.params.id);
     const { estado, password } = req.body;
