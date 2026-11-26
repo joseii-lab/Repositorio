@@ -179,24 +179,30 @@
             <div class="form-group coauthor-section">
               <label class="input-label">Añadir otro Autor/Estudiante (opcional):</label>
               
+              <!-- Lista de integrantes ya agregados (chips/tarjetas) -->
+              <div id="listaCoautores" style="display: flex; flex-direction: column; gap: 0.5rem; width: 100%;"></div>
+
               <!-- Botón con signo + -->
               <button type="button" class="btn-add-coauthor" id="btnAddCoauthor">
                 <span class="material-symbols-outlined add-icon">add</span>
                 <span>Añadir integrante</span>
               </button>
 
-              <!-- Campo de texto desplegable -->
+              <!-- Campo de texto desplegable con validación de alumno -->
               <div class="coauthor-input-wrapper" id="coauthorInputWrapper">
                 <input 
                   type="text" 
                   id="coautor" 
                   class="pill-text-input" 
-                  placeholder="Ingresar nombre de otro autor" 
+                  placeholder="Ingresar número de control del alumno" 
+                  autocomplete="off"
                 />
-                <button type="button" class="btn-remove-coauthor" id="btnRemoveCoauthor" title="Quitar integrante">
+                <button type="button" class="btn-remove-coauthor" id="btnRemoveCoauthor" title="Cancelar">
                   <span class="material-symbols-outlined">close</span>
                 </button>
               </div>
+              <!-- Mensaje visual que muestra el alumno encontrado con botón para confirmar o error si no existe -->
+              <div id="coauthorInfo" style="display: none; font-size: 0.85rem; margin-top: 0.35rem; padding-left: 0.5rem;"></div>
             </div>
           </div>
 

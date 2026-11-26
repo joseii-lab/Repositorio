@@ -30,6 +30,50 @@ document.addEventListener('DOMContentLoaded', async () => {
             const elemento = document.getElementById(id);
             if (elemento) elemento.textContent = valor || 'No disponible';
         });
+        // Renderizar tags / palabras clave dinámicas
+        const containerTags = document.getElementById('detailTagsContainer');
+        if (containerTags) {
+            containerTags.innerHTML = '';
+            const tagsStr = proyecto.tags || '';
+            const listaTags = tagsStr.split(',').map(tag => tag.trim()).filter(Boolean);
+            if (listaTags.length === 0) {
+                containerTags.innerHTML = '<span class="tag-pill" style="opacity: 0.7;">Sin tags</span>';
+            } else {
+                listaTags.forEach(tag => {
+                    const span = document.createElement('span');
+                    span.className = 'tag-pill';
+                    span.textContent = tag;
+                    containerTags.appendChild(span);
+                });
+            }
+        }
+
+        // Configurar botones para leer y descargar el archivo del trabajo publicado
+        const btnLeer = document.getElementById('btnLeerDocumentoBusqueda');
+        const btnDescargar = document.getElementById('btnDescargarDocumentoBusqueda');
+        const contenedorAcciones = document.getElementById('accionesTrabajoBusqueda');
+        const urlArchivo = proyecto.archivoRuta ? `http://localhost:3000${proyecto.archivoRuta}` : null;
+
+        // Validamos que tenga archivo para activar los botones
+        if (urlArchivo) {
+            if (contenedorAcciones) contenedorAcciones.style.display = 'flex';
+            if (btnLeer) {
+                btnLeer.onclick = () => window.open(urlArchivo, '_blank');
+            }
+            if (btnDescargar) {
+                btnDescargar.onclick = () => {
+                    if (typeof window.descargarArchivoPDF === 'function') {
+                        window.descargarArchivoPDF(urlArchivo, proyecto.archivoNombre || 'trabajo.pdf');
+                    } else {
+                        window.open(urlArchivo, '_blank');
+                    }
+                };
+            }
+        } else {
+            // Si el trabajo no cuenta con archivo digital cargado
+            if (contenedorAcciones) contenedorAcciones.style.display = 'none';
+        }
+
         panel?.classList.add('open');
     }
 

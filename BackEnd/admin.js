@@ -55,7 +55,14 @@ router.get('/trabajos', async (req, res) => {
                 d.nombreDepartamento AS departamento,
                 LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))) AS asesor,
                 archivo.nombreArchivo,
-                archivo.rutaArchivo
+                archivo.rutaArchivo,
+                -- Tags asociados al trabajo de titulación
+                (
+                    SELECT STRING_AGG(tg.nombre, ', ')
+                    FROM trabajoTags tt
+                    JOIN tags tg ON tt.idTag = tg.idTag
+                    WHERE tt.idTrabajo = t.idTrabajo
+                ) AS tags
             FROM trabajosTitulacion t
             INNER JOIN tipoTitulacion tt ON tt.idTipoTitulacion = t.idTipoTitulacion
             LEFT JOIN asesores a ON a.idAsesor = t.idAsesor
@@ -218,6 +225,23 @@ router.put('/publicar-trabajo/:id', async (req, res) => {
 
     try {
         const pool = await poolPromise;
+
+        // Validar que el trabajo exista y que haya sido 'Aprobado' por el docente/asesor
+        const check = await pool.request()
+            .input('id', sql.Int, idTrabajo)
+            .query('SELECT idTrabajo, estadoPublicacion, titulo FROM trabajosTitulacion WHERE idTrabajo = @id');
+
+        if (check.recordset.length === 0) {
+            return res.status(404).json({ mensaje: `No se encontró el trabajo con ID ${idTrabajo}` });
+        }
+
+        const estadoActual = (check.recordset[0].estadoPublicacion || '').trim();
+        if (estadoActual !== 'Aprobado') {
+            return res.status(400).json({ 
+                mensaje: `Solo se pueden publicar trabajos previamente evaluados y con estado 'Aprobado' por los docentes/asesores. (Estado actual: '${estadoActual}')` 
+            });
+        }
+
         const resultado = await pool.request()
             .input('id', sql.Int, idTrabajo)
             .query(`
@@ -228,15 +252,50 @@ router.put('/publicar-trabajo/:id', async (req, res) => {
                 WHERE idTrabajo = @id
             `);
 
-        if (resultado.rowsAffected[0] === 0) {
-            return res.status(404).json({ mensaje: `No se encontró el trabajo con ID ${idTrabajo}` });
-        }
-
         await registrarLog(pool, req.usuario.idUsuario, 'PUBLICACION_TRABAJO', idTrabajo, `Se publicó el trabajo ${idTrabajo} en el repositorio institucional.`);
         res.json({ mensaje: `Trabajo ${idTrabajo} publicado exitosamente en el repositorio institucional` });
     } catch (error) {
         console.error("Error al publicar trabajo:", error);
         res.status(500).json({ mensaje: "Error al publicar el trabajo", error: error.message });
+    }
+});
+
+// Ruta: PUT /api/admin/dar-baja-trabajo/:id
+// Da de baja un trabajo cambiando su estado a 'Eliminado' y visibilidad a 'Restringido'
+router.put('/dar-baja-trabajo/:id', async (req, res) => {
+    const idTrabajo = req.params.id;
+
+    try {
+        const pool = await poolPromise;
+
+        // Validar que el trabajo exista
+        const check = await pool.request()
+            .input('id', sql.Int, idTrabajo)
+            .query('SELECT idTrabajo, estadoPublicacion, titulo FROM trabajosTitulacion WHERE idTrabajo = @id');
+
+        if (check.recordset.length === 0) {
+            return res.status(404).json({ mensaje: `No se encontró el trabajo con ID ${idTrabajo}` });
+        }
+
+        const titulo = check.recordset[0].titulo;
+
+        // Actualizamos estado a Eliminado y visibilidad a Restringido
+        await pool.request()
+            .input('id', sql.Int, idTrabajo)
+            .query(`
+                UPDATE trabajosTitulacion
+                SET estadoPublicacion = N'Eliminado',
+                    visibilidad = N'Restringido',
+                    fechaModificacion = GETDATE()
+                WHERE idTrabajo = @id
+            `);
+
+        // Registrar acción en logs del sistema
+        await registrarLog(pool, req.usuario.idUsuario, 'BAJA_TRABAJO', idTrabajo, `Se dio de baja el trabajo "${titulo}" (ID: ${idTrabajo}).`);
+        res.json({ mensaje: `El trabajo "${titulo}" fue dado de baja exitosamente del repositorio.` });
+    } catch (error) {
+        console.error("Error al dar de baja el trabajo:", error);
+        res.status(500).json({ mensaje: "Error al dar de baja el trabajo", error: error.message });
     }
 });
 

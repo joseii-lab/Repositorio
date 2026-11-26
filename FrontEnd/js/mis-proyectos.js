@@ -52,7 +52,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             tr.setAttribute('data-estado', estadoMostrar);
             tr.setAttribute('data-estado-clase', claseEstado);
             tr.setAttribute('data-archivo', trabajo.archivoRuta ? trabajo.archivoRuta.split('/').pop() : 'Sin archivo');
+            tr.setAttribute('data-archivo-ruta', trabajo.archivoRuta || '');
             tr.setAttribute('data-depto', trabajo.departamento || 'N/A');
+            tr.setAttribute('data-palabras', trabajo.tags || 'Sin palabras clave');
             tr.setAttribute('data-descripcion', trabajo.descripcion || 'Sin descripción.');
             tr.setAttribute('data-actualizacion', fechaActualizacion);
             tr.setAttribute('data-observaciones', trabajo.ultimasObservaciones || 'Sin observaciones registradas por el docente.');

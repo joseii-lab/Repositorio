@@ -233,10 +233,20 @@
 
         <!-- Sección Tags -->
         <h5 class="section-subtitle">Tags</h5>
-        <div class="tags-pill-container">
-          <span class="tag-pill">Tag</span>
-          <span class="tag-pill">Tag</span>
-          <span class="tag-pill">Tag</span>
+        <div class="tags-pill-container" id="detailTagsContainer">
+          <span class="tag-pill">Sin etiquetas</span>
+        </div>
+
+        <!-- Acciones del trabajo: Leer y Descargar (Trabajos Publicados) -->
+        <div id="accionesTrabajoBusqueda" style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
+          <button type="button" id="btnLeerDocumentoBusqueda" style="flex: 1; background-color: #0c63ce; color: #ffffff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; transition: background-color 0.2s;">
+            <span class="material-symbols-outlined" style="font-size: 20px;">menu_book</span>
+            <span>Leer Documento</span>
+          </button>
+          <button type="button" id="btnDescargarDocumentoBusqueda" style="background-color: #f1f5f9; color: #16365c; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.65rem 0.9rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;">
+            <span class="material-symbols-outlined" style="font-size: 20px;">download</span>
+            <span>Descargar</span>
+          </button>
         </div>
       </div>
     </aside>

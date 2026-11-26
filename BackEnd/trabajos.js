@@ -160,6 +160,50 @@ const autenticarEstudiante = (req, res, next) => {
 };
 
 // ============================================================================
+// ENDPOINT: GET /api/estudiante/buscar-estudiante/:noControl
+// ============================================================================
+/**
+ * Busca a un estudiante por su número de control para validarlo como coautor/integrante.
+ * Solo busca en la tabla 'estudiantes' para garantizar que únicamente sean alumnos.
+ */
+router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, res) => {
+    try {
+        const { noControl } = req.params;
+
+        if (!noControl || noControl.trim() === '') {
+            return res.status(400).json({ mensaje: 'Debes proporcionar un número de control.' });
+        }
+
+        const pool = await poolPromise;
+        const consulta = await pool.request()
+            .input('noControl', sql.NVarChar(20), noControl.trim())
+            .query(`
+                SELECT e.noControl, e.nombre, e.primerApellido, e.segundoApellido, c.nombreLargo AS carrera
+                FROM estudiantes e
+                LEFT JOIN carreras c ON e.idCarrera = c.idCarrera
+                WHERE e.noControl = @noControl
+            `);
+
+        if (consulta.recordset.length === 0) {
+            return res.status(404).json({ mensaje: 'No se encontró ningún estudiante con esa matrícula.' });
+        }
+
+        const alumno = consulta.recordset[0];
+        const nombreCompleto = `${alumno.nombre} ${alumno.primerApellido} ${alumno.segundoApellido || ''}`.trim();
+
+        res.status(200).json({
+            noControl: alumno.noControl,
+            nombreCompleto: nombreCompleto,
+            carrera: alumno.carrera || 'Carrera no especificada'
+        });
+
+    } catch (error) {
+        console.error('Error al buscar estudiante:', error);
+        res.status(500).json({ mensaje: 'Error interno al buscar estudiante.', error: error.message });
+    }
+});
+
+// ============================================================================
 // ENDPOINT: POST /api/estudiante/subir-trabajo (ACTIVIDADES 23 Y 24)
 // ============================================================================
 /**
@@ -173,11 +217,12 @@ const autenticarEstudiante = (req, res, next) => {
  *  - periodo: (string) Periodo escolar, ej: '2026-1'
  *  - asesor: (number o string) ID o nombre del asesor asignado
  *  - tags: (string) Etiquetas separadas por comas (ej: "Web, Robótica, IA")
+ *  - coautor / coautorNoControl: (string) Matrícula del segundo alumno (Opcional)
  *  - archivoPDF / archivo: (file) Documento PDF del proyecto
  */
 router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (req, res) => {
-    // 1. Extraer los datos enviados en el formulario
-    const { titulo, resumen, tipoTitulacion, idioma, periodo, asesor, tags } = req.body;
+    // 1. Extraer los datos enviados en el formulario (incluyendo el coautor opcional)
+    const { titulo, resumen, tipoTitulacion, idioma, periodo, asesor, tags, coautor } = req.body;
 
     // Obtener el archivo cargado
     const archivo = (req.files && req.files.length > 0) ? req.files[0] : req.file;
@@ -353,10 +398,48 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
 
             const idTrabajoGenerado = insertTrabajo.recordset[0].idTrabajo;
 
+            // Asociar al estudiante que sube el trabajo
             await new sql.Request(transaction)
                 .input('idTrabajo', sql.Int, idTrabajoGenerado)
                 .input('noControl', sql.NVarChar(20), noControl)
                 .query('INSERT INTO trabajoAlumnos (idTrabajo, noControl) VALUES (@idTrabajo, @noControl)');
+
+            // Si se especificaron coautores/integrantes opcionales, vincularlos también al trabajo
+            let listaCoautores = [];
+            if (Array.isArray(coautor)) {
+                listaCoautores = coautor;
+            } else if (typeof coautor === 'string' && coautor.trim() !== '') {
+                // Soportar valores separados por coma ej: "24390184, 21390888" o JSON string
+                try {
+                    const parsed = JSON.parse(coautor);
+                    if (Array.isArray(parsed)) listaCoautores = parsed;
+                    else listaCoautores = coautor.split(',');
+                } catch (_) {
+                    listaCoautores = coautor.split(',');
+                }
+            }
+
+            // Normalizar y filtrar matrículas únicas que sean distintas a la del autor principal
+            const matriculasCoautores = [...new Set(
+                listaCoautores.map(c => String(c).trim()).filter(c => c !== '' && c !== noControl)
+            )];
+
+            for (const matriculaCoautor of matriculasCoautores) {
+                // Validar que exista en la tabla estudiantes (únicamente alumnos)
+                const consultaCoautor = await new sql.Request(transaction)
+                    .input('noControlCoautor', sql.NVarChar(20), matriculaCoautor)
+                    .query('SELECT noControl FROM estudiantes WHERE noControl = @noControlCoautor');
+
+                if (consultaCoautor.recordset.length > 0) {
+                    await new sql.Request(transaction)
+                        .input('idTrabajo', sql.Int, idTrabajoGenerado)
+                        .input('noControlCoautor', sql.NVarChar(20), matriculaCoautor)
+                        .query(`
+                            IF NOT EXISTS (SELECT 1 FROM trabajoAlumnos WHERE idTrabajo = @idTrabajo AND noControl = @noControlCoautor)
+                                INSERT INTO trabajoAlumnos (idTrabajo, noControl) VALUES (@idTrabajo, @noControlCoautor)
+                        `);
+                }
+            }
 
             const rutaRelativa = '/uploads/' + archivo.filename;
             await new sql.Request(transaction)
@@ -472,7 +555,14 @@ router.get('/mis-trabajos', autenticarEstudiante, async (req, res) => {
                     r.idRevision,
                     ISNULL(r.estadoRevision, t.estadoPublicacion) AS estadoRevision,
                     r.observaciones AS ultimasObservaciones,
-                    r.fechaRevision
+                    r.fechaRevision,
+                    -- Tags / Palabras clave del proyecto
+                    (
+                        SELECT STRING_AGG(tg.nombre, ', ')
+                        FROM trabajoTags tt
+                        JOIN tags tg ON tt.idTag = tg.idTag
+                        WHERE tt.idTrabajo = t.idTrabajo
+                    ) AS tags
                 FROM trabajosTitulacion t
                 INNER JOIN trabajoAlumnos ta ON t.idTrabajo = ta.idTrabajo
                 INNER JOIN tipoTitulacion tt ON t.idTipoTitulacion = tt.idTipoTitulacion

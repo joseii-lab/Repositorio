@@ -13,8 +13,8 @@ if (!Promise.withResolvers) {
 require('dotenv').config();
 const sql = require('mssql');
 
-const rawPassword = process.env.DB_PASSWORD;
-const dbPassword = (rawPassword === 'Jose36' || !rawPassword) ? 'Jose36#8' : rawPassword;
+// Configuración de la base de datos protegida mediante variables de entorno (.env)
+const dbPassword = process.env.DB_PASSWORD;
 
 const dbConfig = {
     server: process.env.DB_SERVER || '127.0.0.1',

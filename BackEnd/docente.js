@@ -148,7 +148,14 @@ router.get('/mis-trabajos', verificarDocente, async (req, res) => {
                     ISNULL(r.estadoRevision, 'Pendiente') AS estadoRevision,
                     r.observaciones AS ultimasObservaciones,
                     r.fechaRevision,
-                    d.nombreDepartamento AS departamento
+                    d.nombreDepartamento AS departamento,
+                    -- Tags asociados al proyecto
+                    (
+                        SELECT STRING_AGG(tg.nombre, ', ')
+                        FROM trabajoTags tt
+                        JOIN tags tg ON tt.idTag = tg.idTag
+                        WHERE tt.idTrabajo = t.idTrabajo
+                    ) AS tags
                 FROM trabajosTitulacion t
                 JOIN tipoTitulacion tt ON tt.idTipoTitulacion = t.idTipoTitulacion
                 JOIN asesores a ON a.idAsesor = t.idAsesor

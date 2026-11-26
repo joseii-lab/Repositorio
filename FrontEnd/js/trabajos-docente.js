@@ -26,6 +26,50 @@ document.addEventListener('DOMContentLoaded', async () => {
             const el = document.getElementById(id);
             if (el) el.textContent = valor || 'No disponible';
         });
+        // Renderizar tags dinámicos
+        const containerTags = document.getElementById('detailTagsContainer');
+        if (containerTags) {
+            containerTags.innerHTML = '';
+            const tagsStr = t.tags || '';
+            const listaTags = tagsStr.split(',').map(tag => tag.trim()).filter(Boolean);
+            if (listaTags.length === 0) {
+                containerTags.innerHTML = '<span class="tag-pill" style="opacity: 0.7;">Sin tags</span>';
+            } else {
+                listaTags.forEach(tag => {
+                    const span = document.createElement('span');
+                    span.className = 'tag-pill';
+                    span.textContent = tag;
+                    containerTags.appendChild(span);
+                });
+            }
+        }
+
+        // Configurar botones para leer y descargar el archivo: solo si está Publicado
+        const btnLeer = document.getElementById('btnLeerDocumentoDocente');
+        const btnDescargar = document.getElementById('btnDescargarDocumentoDocente');
+        const contenedorAcciones = document.getElementById('accionesTrabajoDocente');
+        const esPublicado = (t.estadoPublicacion || '').trim().toLowerCase() === 'publicado';
+        const urlArchivo = t.archivoRuta ? `http://localhost:3000${t.archivoRuta}` : null;
+
+        if (esPublicado && urlArchivo) {
+            if (contenedorAcciones) contenedorAcciones.style.display = 'flex';
+            if (btnLeer) {
+                btnLeer.onclick = () => window.open(urlArchivo, '_blank');
+            }
+            if (btnDescargar) {
+                btnDescargar.onclick = () => {
+                    if (typeof window.descargarArchivoPDF === 'function') {
+                        window.descargarArchivoPDF(urlArchivo, t.archivoNombre || 'trabajo.pdf');
+                    } else {
+                        window.open(urlArchivo, '_blank');
+                    }
+                };
+            }
+        } else {
+            // Si el trabajo no está publicado o no tiene archivo, se ocultan los botones
+            if (contenedorAcciones) contenedorAcciones.style.display = 'none';
+        }
+
         document.getElementById('detailSidebar')?.classList.add('open');
     }
 
@@ -50,7 +94,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         tbody.innerHTML = '';
         if (!lista.length) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No hay trabajos asignados que coincidan con la búsqueda.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No se encontraron trabajos publicados que coincidan con la búsqueda.</td></tr>';
             return;
         }
         lista.forEach(t => {
@@ -84,7 +128,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         const datos = await respuesta.json();
         if (!respuesta.ok) throw new Error(datos.mensaje || 'No fue posible consultar los trabajos asignados.');
-        trabajos = Array.isArray(datos.trabajos) ? datos.trabajos : [];
+        
+        // Al igual que alumnos e invitados, en esta pantalla de búsqueda solo deben mostrarse trabajos ya publicados
+        const todosLosTrabajos = Array.isArray(datos.trabajos) ? datos.trabajos : [];
+        trabajos = todosLosTrabajos.filter(t => (t.estadoPublicacion || '').trim().toLowerCase() === 'publicado');
+        
         pintar();
     } catch (error) {
         console.error('Error al cargar trabajos del docente:', error);

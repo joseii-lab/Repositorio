@@ -33,8 +33,12 @@ app.use((req, res, next) => {
     next();
 });
 
-const rawDbPassword = process.env.DB_PASSWORD;
-const dbPassword = (rawDbPassword === 'Jose36' || !rawDbPassword) ? 'Jose36#8' : rawDbPassword;
+// Servir la carpeta 'uploads' para permitir leer y descargar los PDFs de titulación
+const path = require('path');
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Configuración de la base de datos protegida mediante variables de entorno (.env)
+const dbPassword = process.env.DB_PASSWORD;
 
 // Configuración de conexión a SQL Server
 const dbConfig = {
@@ -307,7 +311,30 @@ app.get('/api/tecnico/estado-sistema', verificarToken, permitirRoles('ACT-04', '
 app.get('/api/invitado/proyectos-publicos', async (req, res) => {
     try {
         let pool = await sql.connect(dbConfig);
-        let result = await pool.request().query('SELECT * FROM vwProyectosAccesoAbierto');
+        let result = await pool.request().query(`
+            SELECT 
+                v.*,
+                d.nombreDepartamento AS departamento,
+                arch.rutaArchivo AS archivoRuta,
+                arch.nombreArchivo AS archivoNombre,
+                (
+                    SELECT STRING_AGG(tg.nombre, ', ')
+                    FROM trabajoTags tt
+                    JOIN tags tg ON tt.idTag = tg.idTag
+                    WHERE tt.idTrabajo = v.idTrabajo
+                ) AS tags
+            FROM vwProyectosAccesoAbierto v
+            LEFT JOIN trabajosTitulacion t ON v.idTrabajo = t.idTrabajo
+            LEFT JOIN asesores a ON t.idAsesor = a.idAsesor
+            LEFT JOIN departamentos d ON a.idDepartamento = d.idDepartamento
+            OUTER APPLY (
+                SELECT TOP 1 rutaArchivo, nombreArchivo
+                FROM archivosDocumentales ad
+                WHERE ad.idTrabajo = v.idTrabajo
+                ORDER BY idArchivo DESC
+            ) arch
+            ORDER BY v.fechaCreacion DESC
+        `);
         res.status(200).json({
             total: result.recordset.length,
             proyectosPublicos: result.recordset

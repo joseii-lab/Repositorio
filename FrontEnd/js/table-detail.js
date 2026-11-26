@@ -65,6 +65,28 @@
           }
         }
 
+        // Configurar botón de descarga de archivo adjunto en el panel
+        const botonDescargaArchivo = document.querySelector('.file-download-btn');
+        if (botonDescargaArchivo) {
+          botonDescargaArchivo.onclick = (e) => {
+            e.preventDefault();
+            if (!datos.archivoRuta) {
+              alert('Este trabajo no tiene un archivo PDF adjunto.');
+              return;
+            }
+            if (typeof window.descargarArchivoPDF === 'function') {
+              window.descargarArchivoPDF(datos.archivoRuta, datos.archivo || 'proyecto.pdf');
+            } else {
+              const enlace = document.createElement('a');
+              enlace.href = datos.archivoRuta.startsWith('http') ? datos.archivoRuta : `http://localhost:3000${datos.archivoRuta}`;
+              enlace.download = datos.archivo || 'proyecto.pdf';
+              document.body.appendChild(enlace);
+              enlace.click();
+              document.body.removeChild(enlace);
+            }
+          };
+        }
+
         // Abrir el panel (la clase 'open' hace la animación según el CSS de Alexander)
         panelLateral.classList.add('open');
       });
