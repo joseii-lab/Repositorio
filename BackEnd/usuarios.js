@@ -66,6 +66,7 @@ router.post('/', verificarAdmin, async (req, res) => {
         noControl, 
         nombre, 
         primerApellido, 
+        segundoApellido,
         idCarrera, 
         idDepartamento, 
         numeroEmpleado, 
@@ -95,12 +96,17 @@ router.post('/', verificarAdmin, async (req, res) => {
         return res.status(400).json({ mensaje: 'El número de empleado debe contener únicamente números.' });
     }
 
+    let transaction;
     try {
         const pool = await poolPromise;
+        // Iniciar transacción para garantizar consistencia atómica
         transaction = new sql.Transaction(pool);
         await transaction.begin();
+
         const request = new sql.Request(transaction);
         const hash = crypto.createHash('sha256').update(contrasena).digest('hex');
+        
+        // 1. Insertar el usuario principal
         const insertUser = await request
             .input('correo', sql.NVarChar(150), correo)
             .input('hash', sql.NVarChar(255), hash)
@@ -113,17 +119,19 @@ router.post('/', verificarAdmin, async (req, res) => {
 
         const idUsuarioGenerado = insertUser.recordset[0].idUsuario;
 
-        // 2. Si es Estudiante (Rol 1), insertar en la tabla estudiantes
+        // 2. Si es Estudiante (Rol 1), insertar en la tabla estudiantes usando la misma transacción
         if (parseInt(idRol) === 1) {
             if (!noControl || !nombre || !primerApellido || !idCarrera) {
+                await transaction.rollback();
                 return res.status(400).json({ mensaje: 'Para estudiantes, faltan datos (matrícula, nombre, apellidos o carrera)' });
             }
 
-            await pool.request()
+            await new sql.Request(transaction)
                 .input('noControl', sql.NVarChar(20), noControl)
                 .input('idUsuario', sql.Int, idUsuarioGenerado)
                 .input('nombre', sql.NVarChar(80), nombre)
                 .input('primerApellido', sql.NVarChar(80), primerApellido)
+                .input('segundoApellido', sql.NVarChar(80), segundoApellido || null)
                 .input('correo', sql.NVarChar(150), correoInstitucional)
                 .input('idCarrera', sql.Int, idCarrera)
                 .query(`
@@ -132,9 +140,10 @@ router.post('/', verificarAdmin, async (req, res) => {
                 `);
         }
 
-        // 3. Si es Docente (Rol 2), insertar en la tabla asesores
+        // 3. Si es Docente (Rol 2), insertar en la tabla asesores usando la misma transacción
         if (parseInt(idRol) === 2) {
             if (!nombre || !primerApellido || !idDepartamento) {
+                await transaction.rollback();
                 return res.status(400).json({ mensaje: 'Para docentes, faltan datos (nombre, apellidos o departamento)' });
             }
 
@@ -142,19 +151,20 @@ router.post('/', verificarAdmin, async (req, res) => {
             const numeroEmpleadoParsed = numeroEmpleado ? parseInt(numeroEmpleado, 10) : null;
 
             if (numeroEmpleadoParsed && !isNaN(numeroEmpleadoParsed)) {
-                await pool.request()
+                await new sql.Request(transaction)
                     .input('idAsesor', sql.Int, numeroEmpleadoParsed)
                     .input('idUsuario', sql.Int, idUsuarioGenerado)
                     .input('nombre', sql.NVarChar(80), nombre)
                     .input('primerApellido', sql.NVarChar(80), primerApellido)
+                    .input('segundoApellido', sql.NVarChar(80), segundoApellido || null)
                     .input('correo', sql.NVarChar(150), correoInstitucional)
                     .input('idDepartamento', sql.Int, idDepartamento)
                     .input('idNivel', sql.Int, idNivelParsed)
                     .query(`
                         BEGIN TRY
                             SET IDENTITY_INSERT asesores ON;
-                            INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                            VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel);
+                            INSERT INTO asesores (idAsesor, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
+                            VALUES (@idAsesor, @idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel);
                             SET IDENTITY_INSERT asesores OFF;
                         END TRY
                         BEGIN CATCH
@@ -163,31 +173,36 @@ router.post('/', verificarAdmin, async (req, res) => {
                         END CATCH
                     `);
             } else {
-                await pool.request()
+                await new sql.Request(transaction)
                     .input('idUsuario', sql.Int, idUsuarioGenerado)
                     .input('nombre', sql.NVarChar(80), nombre)
                     .input('primerApellido', sql.NVarChar(80), primerApellido)
+                    .input('segundoApellido', sql.NVarChar(80), segundoApellido || null)
                     .input('correo', sql.NVarChar(150), correoInstitucional)
                     .input('idDepartamento', sql.Int, idDepartamento)
                     .input('idNivel', sql.Int, idNivelParsed)
                     .query(`
-                        INSERT INTO asesores (idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                        VALUES (@idUsuario, @nombre, @primerApellido, @correo, @idDepartamento, @idNivel)
+                        INSERT INTO asesores (idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, idDepartamento, idNivel)
+                        VALUES (@idUsuario, @nombre, @primerApellido, @segundoApellido, @correo, @idDepartamento, @idNivel)
                     `);
             }
         }
 
+        // 4. Registrar en la bitácora del sistema (logsSistema)
+        // El idUsuario es el usuario autenticado que realiza la acción (administrador),
+        // y idRegistroAfectado es el ID de la nueva cuenta creada.
         await new sql.Request(transaction)
-            .input('idUsuario', sql.Int, idUsuario)
+            .input('idUsuario', sql.Int, req.usuario.idUsuario)
             .input('accion', sql.NVarChar(100), 'REGISTRO_USUARIO')
             .input('tabla', sql.NVarChar(80), 'usuarios')
-            .input('idRegistro', sql.NVarChar(50), String(idUsuario))
+            .input('idRegistro', sql.NVarChar(50), String(idUsuarioGenerado))
             .input('detalle', sql.NVarChar(sql.MAX), `Se registró la cuenta ${correo}.`)
             .query(`INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, idRegistroAfectado, detalle, fechaEvento)
                     VALUES (@idUsuario, @accion, @tabla, @idRegistro, @detalle, GETDATE())`);
 
+        // Confirmar la transacción
         await transaction.commit();
-        res.status(201).json({ mensaje: 'Usuario creado exitosamente.', idUsuario });
+        res.status(201).json({ mensaje: 'Usuario creado exitosamente.', idUsuario: idUsuarioGenerado });
     } catch (error) {
         if (transaction && transaction._aborted !== true) {
             try { await transaction.rollback(); } catch (_) { }

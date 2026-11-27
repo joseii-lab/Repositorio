@@ -178,7 +178,7 @@ router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, re
         const consulta = await pool.request()
             .input('noControl', sql.NVarChar(20), noControl.trim())
             .query(`
-                SELECT e.noControl, e.nombre, e.primerApellido, e.segundoApellido, c.nombreLargo AS carrera
+                SELECT e.noControl, e.nombre, e.primerApellido, e.segundoApellido, e.idUsuario, e.correoInstitucional, c.nombreLargo AS carrera
                 FROM estudiantes e
                 LEFT JOIN carreras c ON e.idCarrera = c.idCarrera
                 WHERE e.noControl = @noControl
@@ -191,10 +191,15 @@ router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, re
         const alumno = consulta.recordset[0];
         const nombreCompleto = `${alumno.nombre} ${alumno.primerApellido} ${alumno.segundoApellido || ''}`.trim();
 
+        // Verificar si el alumno encontrado corresponde al usuario que tiene la sesión iniciada
+        const esElMismoUsuario = (alumno.idUsuario && req.usuario && alumno.idUsuario === req.usuario.idUsuario) ||
+                                 (alumno.correoInstitucional && req.usuario && alumno.correoInstitucional.toLowerCase() === String(req.usuario.correo || '').toLowerCase());
+
         res.status(200).json({
             noControl: alumno.noControl,
             nombreCompleto: nombreCompleto,
-            carrera: alumno.carrera || 'Carrera no especificada'
+            carrera: alumno.carrera || 'Carrera no especificada',
+            esElMismoUsuario: Boolean(esElMismoUsuario)
         });
 
     } catch (error) {

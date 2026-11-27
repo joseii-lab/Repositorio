@@ -190,6 +190,15 @@
             const data = await res.json();
 
             if (res.ok) {
+              // Validar si el alumno encontrado es el mismo usuario que tiene la sesión iniciada
+              if (data.esElMismoUsuario || (miMatricula && data.noControl.toLowerCase() === miMatricula.toLowerCase())) {
+                alumnoEncontradoActual = null;
+                coauthorInfo.style.display = 'block';
+                coauthorInfo.style.color = '#dc2626'; // Rojo advertencia
+                coauthorInfo.innerHTML = `⚠️ <strong>${data.nombreCompleto}</strong>: Eres tú mismo. El sistema ya te registra automáticamente como autor del proyecto.`;
+                return;
+              }
+
               alumnoEncontradoActual = data;
               coauthorInfo.style.display = 'flex';
               coauthorInfo.style.alignItems = 'center';
@@ -318,9 +327,11 @@
       // Recopilamos todas las matrículas agregadas en la lista (y si dejó algo escrito en el input)
       const listaMatriculas = coautoresSeleccionados.map(c => c.noControl);
       const inputCoautor = document.getElementById('coautor');
+      const miMatriculaActual = localStorage.getItem('tecnm_ultima_matricula');
       if (inputCoautor && inputCoautor.value.trim() !== '') {
         const extra = inputCoautor.value.trim();
-        if (!listaMatriculas.includes(extra)) {
+        // Solo agregar si no es su propia matrícula ni está ya agregado
+        if (extra !== miMatriculaActual && !listaMatriculas.includes(extra)) {
           listaMatriculas.push(extra);
         }
       }
