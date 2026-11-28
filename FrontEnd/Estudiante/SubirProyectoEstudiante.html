@@ -94,30 +94,30 @@
       <h2 class="page-title">Subir proyecto</h2>
 
       <section class="upload-form-card">
-        <h3 class="card-subtitle-header">Informacion del proyecto</h3>
+        <h3 class="card-subtitle-header">Información del proyecto</h3>
 
         <form class="project-form" id="uploadForm" onsubmit="event.preventDefault();">
           
           <!-- Título del proyecto -->
           <div class="form-group">
-            <label for="titulo" class="input-label">Titulo del proyecto:</label>
+            <label for="titulo" class="input-label">Título del proyecto:</label>
             <input 
               type="text" 
               id="titulo" 
               class="pill-text-input" 
-              placeholder="Ej. Sistema de gestion academico" 
+              placeholder="Ej. Sistema de gestión académico" 
               required
             />
           </div>
 
           <!-- Descripción -->
           <div class="form-group">
-            <label for="descripcion" class="input-label">Descripcion:</label>
+            <label for="descripcion" class="input-label">Descripción:</label>
             <textarea 
               id="descripcion" 
               class="textarea-input" 
               rows="3" 
-              placeholder="Describe brevemente el proyecto, obetivos, metodologias, etc"
+              placeholder="Describe brevemente el proyecto, objetivos, metodologías, etc."
               required
             ></textarea>
           </div>
@@ -129,11 +129,9 @@
               <div class="select-pill-wrapper">
                 <select id="tipoProyecto" class="select-pill" required>
                   <option value="" disabled selected>Seleccione tipo de proyecto</option>
-                  <option value="tesis">Tesis Profesional</option>
-                  <option value="residencia">Residencia Profesional</option>
-                  <option value="informe">Informe Técnico de Titulación</option>
-                  <option value="integrador">Proyecto Integrador</option>
-                  <option value="memoria">Memoria de Experiencia Profesional</option>
+                  <option value="2">Tesis</option>
+                  <option value="3">Residencia Profesional</option>
+                  <option value="4">Proyecto Integrador</option>
                 </select>
                 <span class="material-symbols-outlined select-chevron">expand_more</span>
               </div>
@@ -161,7 +159,7 @@
                 type="text" 
                 id="palabraClave" 
                 class="pill-text-input" 
-                placeholder="Ej. Web, Gestion, Educacion" 
+                placeholder="Ej. Web, Gestión, Educación" 
               />
             </div>
 
@@ -181,24 +179,30 @@
             <div class="form-group coauthor-section">
               <label class="input-label">Añadir otro Autor/Estudiante (opcional):</label>
               
+              <!-- Lista de integrantes ya agregados (chips/tarjetas) -->
+              <div id="listaCoautores" style="display: flex; flex-direction: column; gap: 0.5rem; width: 100%;"></div>
+
               <!-- Botón con signo + -->
               <button type="button" class="btn-add-coauthor" id="btnAddCoauthor">
                 <span class="material-symbols-outlined add-icon">add</span>
                 <span>Añadir integrante</span>
               </button>
 
-              <!-- Campo de texto desplegable -->
+              <!-- Campo de texto desplegable con validación de alumno -->
               <div class="coauthor-input-wrapper" id="coauthorInputWrapper">
                 <input 
                   type="text" 
                   id="coautor" 
                   class="pill-text-input" 
-                  placeholder="Ingresar nombre de otro autor" 
+                  placeholder="Ingresar número de control del alumno" 
+                  autocomplete="off"
                 />
-                <button type="button" class="btn-remove-coauthor" id="btnRemoveCoauthor" title="Quitar integrante">
+                <button type="button" class="btn-remove-coauthor" id="btnRemoveCoauthor" title="Cancelar">
                   <span class="material-symbols-outlined">close</span>
                 </button>
               </div>
+              <!-- Mensaje visual que muestra el alumno encontrado con botón para confirmar o error si no existe -->
+              <div id="coauthorInfo" style="display: none; font-size: 0.85rem; margin-top: 0.35rem; padding-left: 0.5rem;"></div>
             </div>
           </div>
 
@@ -264,7 +268,6 @@
   <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
   <script src="../js/session-manager.js"></script>
   <script src="../js/upload-project.js"></script>
-  </script>
 
 </body>
 </html>

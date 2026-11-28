@@ -12,14 +12,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 1. CARGAR USUARIOS (READ)
     async function cargarUsuarios() {
         try {
+            if (!token) throw new Error('No hay una sesión activa. Inicia sesión nuevamente.');
             const res = await fetch('http://localhost:3000/api/admin/usuarios', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
-            todosLosUsuarios = await res.json(); // <--- GUARDA LOS DATOS
+            const datos = await res.json();
+            if (!res.ok) throw new Error(datos.mensaje || 'No fue posible consultar los usuarios.');
+            todosLosUsuarios = Array.isArray(datos) ? datos : [];
             aplicarFiltros();
         } catch (error) {
             console.error('Error al cargar usuarios:', error);
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:red;">Error al cargar los datos.</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:red;">${error.message || 'Error al cargar los datos.'}</td></tr>`;
         }
     }
 
@@ -30,13 +33,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         
         const filtroRol = document.getElementById('filterRol').value.toLowerCase();
         const filtroEstado = document.getElementById('filterEstado').value.toLowerCase();
+        const filtroFecha = document.getElementById('filterFecha')?.value || 'todos';
 
         const filtrados = todosLosUsuarios.filter(u => {
-            const coincideTexto = u.correoInstitucional.toLowerCase().includes(texto) || 
+            const coincideTexto = (u.correoInstitucional || '').toLowerCase().includes(texto) ||
+                                  (u.nombreCompleto || '').toLowerCase().includes(texto) ||
+                                  (u.noControl || '').toLowerCase().includes(texto) ||
                                   (u.rolNombre && u.rolNombre.toLowerCase().includes(texto));
             const coincideRol = (filtroRol === 'todos') || (u.rolNombre && u.rolNombre.toLowerCase().includes(filtroRol));
             const coincideEstado = (filtroEstado === 'todos') || (u.estado && u.estado.toLowerCase() === filtroEstado);
-            return coincideTexto && coincideRol && coincideEstado;
+            const fecha = u.fechaCreacionOrden ? new Date(u.fechaCreacionOrden) : null;
+            let coincideFecha = true;
+            if (fecha && filtroFecha === 'recientes') coincideFecha = (Date.now() - fecha.getTime()) <= 30 * 24 * 60 * 60 * 1000;
+            if (fecha && filtroFecha === 'antiguos') coincideFecha = (Date.now() - fecha.getTime()) > 30 * 24 * 60 * 60 * 1000;
+            return coincideTexto && coincideRol && coincideEstado && coincideFecha;
         });
 
         tbody.innerHTML = '';
@@ -48,9 +58,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         filtrados.forEach(u => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${u.correoInstitucional.split('@')[0]}</td>
+                <td>${u.nombreCompleto || u.correoInstitucional.split('@')[0]}</td>
                 <td>${u.correoInstitucional}</td>
-                <td>N/A</td>
+                <td>${u.noControl || u.numeroEmpleado || 'N/A'}</td>
                 <td>${u.rolNombre}</td>
                 <td><span class="status-pill ${u.estado === 'Activo' ? 'status-approved' : 'status-rejected'}">${u.estado}</span></td>
                 <td>${u.fechaCreacion || 'No disponible'}</td>
@@ -316,6 +326,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.querySelector('.search-input').addEventListener('input', aplicarFiltros);
     document.getElementById('filterRol').addEventListener('change', aplicarFiltros);
     document.getElementById('filterEstado').addEventListener('change', aplicarFiltros);
+    document.getElementById('filterFecha')?.addEventListener('change', aplicarFiltros);
     // Iniciar la carga al abrir la página
     cargarUsuarios();
 });

@@ -136,7 +136,7 @@
           </div>
 
           <div class="filter-item">
-            <label class="filter-label">Area</label>
+            <label class="filter-label">Área</label>
             <div class="filter-select-pill">
               <select>
                 <option value="todos">Todos</option>
@@ -157,96 +157,17 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Titulo</th>
+              <th>Título</th>
               <th>Tipo de trabajo</th>
               <th>Autor</th>
-              <th>Area</th>
+              <th>Área</th>
               <th class="th-center">Fecha de carga</th>
-              <th class="th-center">Num.Paginas</th>
+              <th class="th-center">Núm. Páginas</th>
               <th class="th-center">Acciones</th>
             </tr>
           </thead>
-          <tbody>
-            <!-- Fila 1 -->
-            <tr data-titulo="Sistema Web de Gestión de Inventarios y Almacén"
-                data-tipo="Tesis Profesional"
-                data-autor="Juan Pérez Gómez"
-                data-matricula="20390142"
-                data-fecha="14-05-2024"
-                data-depto="Sistemas y Computación"
-                data-asesor="Dr. Carlos Mendoza"
-                data-descripcion="El presente proyecto aborda el diseño, desarrollo e implementación de una plataforma web integral para el control de inventarios, optimización de entradas y salidas de materiales y generación automatizada de reportes estadísticos para el Instituto Tecnológico de Chetumal.">
-              <td>(Titulo de trabajo)</td>
-              <td>(Tipo de trabajo)</td>
-              <td>(Nombre del autor)</td>
-              <td>(Nombre del area)</td>
-              <td class="text-center">##-##-####</td>
-              <td class="text-center">## Paginas</td>
-              <td class="text-center">
-                <div class="actions-group">
-                  <button class="action-btn btn-view" title="Ver detalles">
-                    <span class="material-symbols-outlined">visibility</span>
-                  </button>
-                  <button class="action-btn" title="Descargar documento">
-                    <span class="material-symbols-outlined">download</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Fila 2 -->
-            <tr data-titulo="Plataforma de Repositorio Digital Institucional"
-                data-tipo="Residencia Profesional"
-                data-autor="María López Canul"
-                data-matricula="19390218"
-                data-fecha="02-11-2023"
-                data-depto="Ciencias Básicas"
-                data-asesor="M.C. Laura Morales"
-                data-descripcion="Centralización, indexación y consulta ágil de los proyectos de titulación y residencias profesionales generados por la comunidad estudiantil.">
-              <td>(Titulo de trabajo)</td>
-              <td>(Tipo de trabajo)</td>
-              <td>(Nombre del autor)</td>
-              <td>(Nombre del area)</td>
-              <td class="text-center">##-##-####</td>
-              <td class="text-center">## Paginas</td>
-              <td class="text-center">
-                <div class="actions-group">
-                  <button class="action-btn btn-view" title="Ver detalles">
-                    <span class="material-symbols-outlined">visibility</span>
-                  </button>
-                  <button class="action-btn" title="Descargar documento">
-                    <span class="material-symbols-outlined">download</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
-
-            <!-- Fila 3 -->
-            <tr data-titulo="Clasificación Automática con Redes Neuronales"
-                data-tipo="Informe Técnico"
-                data-autor="Roberto Pech Ek"
-                data-matricula="21390455"
-                data-fecha="20-08-2024"
-                data-depto="Sistemas y Computación"
-                data-asesor="Ing. Manuel Ríos"
-                data-descripcion="Entrenamiento de redes neuronales convolucionales para el procesamiento y categorización automática de memorias y tesis profesionales.">
-              <td>(Titulo de trabajo)</td>
-              <td>(Tipo de trabajo)</td>
-              <td>(Nombre del autor)</td>
-              <td>(Nombre del area)</td>
-              <td class="text-center">##-##-####</td>
-              <td class="text-center">## Paginas</td>
-              <td class="text-center">
-                <div class="actions-group">
-                  <button class="action-btn btn-view" title="Ver detalles">
-                    <span class="material-symbols-outlined">visibility</span>
-                  </button>
-                  <button class="action-btn" title="Descargar documento">
-                    <span class="material-symbols-outlined">download</span>
-                  </button>
-                </div>
-              </td>
-            </tr>
+          <tbody id="tablaTrabajosDocente">
+            <tr><td colspan="7" style="text-align:center;">Cargando trabajos asignados...</td></tr>
           </tbody>
         </table>
       </section>
@@ -272,11 +193,11 @@
           <span class="field-val" id="detailAutor"></span>
         </div>
         <div class="meta-field">
-          <span class="field-label">Matricula:</span>
+          <span class="field-label">Matrícula:</span>
           <span class="field-val" id="detailMatricula"></span>
         </div>
         <div class="meta-field">
-          <span class="field-label">Tipo de tarbajo:</span>
+          <span class="field-label">Tipo de trabajo:</span>
           <span class="field-val" id="detailTipo"></span>
         </div>
         <div class="meta-field">
@@ -295,7 +216,7 @@
         <hr class="detail-divider">
 
         <!-- Sección Descripción Amplia -->
-        <h5 class="section-subtitle">Descripcion</h5>
+        <h5 class="section-subtitle">Descripción</h5>
         <div class="description-area" id="detailDescripcion">
           Selecciona un trabajo de titulación de la tabla para consultar su información completa.
         </div>
@@ -304,16 +225,20 @@
 
         <!-- Sección Tags -->
         <h5 class="section-subtitle">Tags</h5>
-        <div class="tags-pill-container">
-          <span class="tag-pill">Tag</span>
-          <span class="tag-pill">Tag</span>
-          <span class="tag-pill">Tag</span>
+        <div class="tags-pill-container" id="detailTagsContainer">
+          <span class="tag-pill">Sin etiquetas</span>
         </div>
 
-        <!-- Botones de Administrador: Cancelar y Editar -->
-        <div class="admin-detail-actions">
-          <button type="button" class="btn-detail-cancel" id="btnCancelDetail">Cancelar</button>
-          <button type="button" class="btn-detail-edit" id="btnEditDetail">Editar</button>
+        <!-- Acciones del trabajo: Leer y Descargar (Solo trabajos publicados) -->
+        <div id="accionesTrabajoDocente" style="margin-top: 1.5rem; display: flex; gap: 0.75rem;">
+          <button type="button" id="btnLeerDocumentoDocente" style="flex: 1; background-color: #0c63ce; color: #ffffff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; transition: background-color 0.2s;">
+            <span class="material-symbols-outlined" style="font-size: 20px;">menu_book</span>
+            <span>Leer Documento</span>
+          </button>
+          <button type="button" id="btnDescargarDocumentoDocente" style="background-color: #f1f5f9; color: #16365c; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.65rem 0.9rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;">
+            <span class="material-symbols-outlined" style="font-size: 20px;">download</span>
+            <span>Descargar</span>
+          </button>
         </div>
 
       </div>
@@ -324,6 +249,7 @@
   <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
   <script src="../js/session-manager.js"></script>
   <script src="../js/table-detail.js"></script>
+  <script src="../js/trabajos-docente.js"></script>
 
 </body>
 </html>

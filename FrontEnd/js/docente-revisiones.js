@@ -61,6 +61,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             tr.setAttribute('data-asesor', asesorReal);
             tr.setAttribute('data-descripcion', trabajo.resumen || 'Sin descripción.');
             tr.setAttribute('data-archivo', trabajo.archivoNombre || 'Sin archivo');
+            tr.setAttribute('data-archivo-ruta', trabajo.archivoRuta || '');
             tr.setAttribute('data-archivo-size', 'N/A');
             tr.setAttribute('data-estado', trabajo.estadoRevision);
             tr.setAttribute('data-estado-clase', claseEstado);
@@ -93,9 +94,52 @@ function configurarPanelRevisiones() {
     const formRevision = document.getElementById('formRevisionDocente');
     
     // Botón de cerrar panel
-    document.getElementById('closeDetailBtn').addEventListener('click', () => {
+    document.getElementById('closeDetailBtn')?.addEventListener('click', () => {
         panel.classList.remove('open');
     });
+
+    // Botones de previsualización (ojo) y descarga del documento para el docente
+    const btnVerDoc = document.getElementById('btnVerArchivoDocente');
+    const btnDescargarDoc = document.getElementById('btnDescargarArchivoDocente');
+
+    let archivoRutaSeleccionado = '';
+    let archivoNombreSeleccionado = '';
+
+    if (btnVerDoc) {
+        btnVerDoc.addEventListener('click', () => {
+            if (!archivoRutaSeleccionado) {
+                alert('Este trabajo no cuenta con un archivo PDF registrado.');
+                return;
+            }
+            // Abre el documento en una nueva pestaña sin descargarlo
+            const urlCompleta = archivoRutaSeleccionado.startsWith('http')
+                ? archivoRutaSeleccionado
+                : `http://localhost:3000${archivoRutaSeleccionado}`;
+            window.open(urlCompleta, '_blank');
+        });
+    }
+
+    if (btnDescargarDoc) {
+        btnDescargarDoc.addEventListener('click', () => {
+            if (!archivoRutaSeleccionado) {
+                alert('Este trabajo no cuenta con un archivo PDF registrado.');
+                return;
+            }
+            if (typeof window.descargarArchivoPDF === 'function') {
+                window.descargarArchivoPDF(archivoRutaSeleccionado, archivoNombreSeleccionado || 'trabajo.pdf');
+            } else {
+                const urlCompleta = archivoRutaSeleccionado.startsWith('http')
+                    ? archivoRutaSeleccionado
+                    : `http://localhost:3000${archivoRutaSeleccionado}`;
+                const enlace = document.createElement('a');
+                enlace.href = urlCompleta;
+                enlace.download = archivoNombreSeleccionado || 'trabajo.pdf';
+                document.body.appendChild(enlace);
+                enlace.click();
+                document.body.removeChild(enlace);
+            }
+        });
+    }
 
     filas.forEach(fila => {
         // Al dar clic en una fila, abrimos el panel
@@ -115,6 +159,10 @@ function configurarPanelRevisiones() {
             document.getElementById('detailDescripcion').textContent = datos.descripcion;
             document.getElementById('detailArchivo').textContent = datos.archivo;
             
+            // Actualizar archivo activo para ver/descargar
+            archivoRutaSeleccionado = datos.archivoRuta || '';
+            archivoNombreSeleccionado = datos.archivo || 'documento.pdf';
+
             // Seleccionar el estado en el <select>
             document.getElementById('selectEstadoRevision').value = datos.estado;
             

@@ -87,7 +87,8 @@ const almacenamiento = multer.diskStorage({
     },
     filename: function (req, file, cb) {
         // Formato: timestamp-nombreOriginal.pdf
-        const nombreLimpio = Date.now() + '-' + file.originalname.replace(/\s+/g, '_');
+        const nombreOriginalSeguro = path.basename(file.originalname || 'documento.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+        const nombreLimpio = Date.now() + '-' + nombreOriginalSeguro;
         cb(null, nombreLimpio);
     }
 });
@@ -142,16 +143,70 @@ const autenticarEstudiante = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
 
-    if (token) {
-        try {
-            const usuarioDecodificado = jwt.verify(token, JWT_SECRET);
-            req.usuario = usuarioDecodificado;
-        } catch (error) {
-            return res.status(403).json({ mensaje: 'Token de sesión inválido o expirado.' });
-        }
+    if (!token) {
+        return res.status(401).json({ mensaje: 'Debes iniciar sesión para consultar o registrar tus proyectos.' });
     }
-    next();
+
+    try {
+        const usuarioDecodificado = jwt.verify(token, JWT_SECRET);
+        if (usuarioDecodificado.rol !== 'ACT-01') {
+            return res.status(403).json({ mensaje: 'Esta operación solo está disponible para cuentas de estudiante.' });
+        }
+        req.usuario = usuarioDecodificado;
+        next();
+    } catch (error) {
+        return res.status(403).json({ mensaje: 'Token de sesión inválido o expirado.' });
+    }
 };
+
+// ============================================================================
+// ENDPOINT: GET /api/estudiante/buscar-estudiante/:noControl
+// ============================================================================
+/**
+ * Busca a un estudiante por su número de control para validarlo como coautor/integrante.
+ * Solo busca en la tabla 'estudiantes' para garantizar que únicamente sean alumnos.
+ */
+router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, res) => {
+    try {
+        const { noControl } = req.params;
+
+        if (!noControl || noControl.trim() === '') {
+            return res.status(400).json({ mensaje: 'Debes proporcionar un número de control.' });
+        }
+
+        const pool = await poolPromise;
+        const consulta = await pool.request()
+            .input('noControl', sql.NVarChar(20), noControl.trim())
+            .query(`
+                SELECT e.noControl, e.nombre, e.primerApellido, e.segundoApellido, e.idUsuario, e.correoInstitucional, c.nombreLargo AS carrera
+                FROM estudiantes e
+                LEFT JOIN carreras c ON e.idCarrera = c.idCarrera
+                WHERE e.noControl = @noControl
+            `);
+
+        if (consulta.recordset.length === 0) {
+            return res.status(404).json({ mensaje: 'No se encontró ningún estudiante con esa matrícula.' });
+        }
+
+        const alumno = consulta.recordset[0];
+        const nombreCompleto = `${alumno.nombre} ${alumno.primerApellido} ${alumno.segundoApellido || ''}`.trim();
+
+        // Verificar si el alumno encontrado corresponde al usuario que tiene la sesión iniciada
+        const esElMismoUsuario = (alumno.idUsuario && req.usuario && alumno.idUsuario === req.usuario.idUsuario) ||
+                                 (alumno.correoInstitucional && req.usuario && alumno.correoInstitucional.toLowerCase() === String(req.usuario.correo || '').toLowerCase());
+
+        res.status(200).json({
+            noControl: alumno.noControl,
+            nombreCompleto: nombreCompleto,
+            carrera: alumno.carrera || 'Carrera no especificada',
+            esElMismoUsuario: Boolean(esElMismoUsuario)
+        });
+
+    } catch (error) {
+        console.error('Error al buscar estudiante:', error);
+        res.status(500).json({ mensaje: 'Error interno al buscar estudiante.', error: error.message });
+    }
+});
 
 // ============================================================================
 // ENDPOINT: POST /api/estudiante/subir-trabajo (ACTIVIDADES 23 Y 24)
@@ -167,11 +222,12 @@ const autenticarEstudiante = (req, res, next) => {
  *  - periodo: (string) Periodo escolar, ej: '2026-1'
  *  - asesor: (number o string) ID o nombre del asesor asignado
  *  - tags: (string) Etiquetas separadas por comas (ej: "Web, Robótica, IA")
+ *  - coautor / coautorNoControl: (string) Matrícula del segundo alumno (Opcional)
  *  - archivoPDF / archivo: (file) Documento PDF del proyecto
  */
 router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (req, res) => {
-    // 1. Extraer los datos enviados en el formulario
-    const { titulo, resumen, tipoTitulacion, idioma, periodo, asesor, tags } = req.body;
+    // 1. Extraer los datos enviados en el formulario (incluyendo el coautor opcional)
+    const { titulo, resumen, tipoTitulacion, idioma, periodo, asesor, tags, coautor } = req.body;
 
     // Obtener el archivo cargado
     const archivo = (req.files && req.files.length > 0) ? req.files[0] : req.file;
@@ -261,38 +317,41 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
         // 3. Obtener el número de control del estudiante
         let noControl = null;
 
-        if (req.usuario && req.usuario.idUsuario) {
-            const consultaAlumno = await pool.request()
-                .input('idUsuario', sql.Int, req.usuario.idUsuario)
-                .query('SELECT noControl FROM estudiantes WHERE idUsuario = @idUsuario');
+        const consultaAlumno = await pool.request()
+            .input('idUsuario', sql.Int, req.usuario.idUsuario)
+            .input('correo', sql.NVarChar(150), req.usuario.correo)
+            .query('SELECT TOP 1 noControl FROM estudiantes WHERE idUsuario = @idUsuario OR correoInstitucional = @correo');
 
-            if (consultaAlumno.recordset.length > 0) {
-                noControl = consultaAlumno.recordset[0].noControl;
-            }
+        if (consultaAlumno.recordset.length > 0) {
+            noControl = consultaAlumno.recordset[0].noControl;
         }
-
-        if (!noControl && req.body.noControl) {
-            noControl = req.body.noControl;
-        }
-
-        // Estudiante por defecto para pruebas si no hay sesión JWT
         if (!noControl) {
-            noControl = '20390123';
+            if (fs.existsSync(rutaArchivoFisico)) fs.unlinkSync(rutaArchivoFisico);
+            return res.status(404).json({ mensaje: 'No se encontró un perfil de estudiante asociado a tu cuenta.' });
         }
 
         // 4. Determinar el ID del Tipo de Titulación (1: CENEVAL, 2: Tesis, 3: Residencia, 4: Integrador)
-        let idTipoFinal = 2; // Por defecto Tesis
-        if (tipoTitulacion) {
-            if (!isNaN(tipoTitulacion)) {
-                idTipoFinal = parseInt(tipoTitulacion);
-            } else {
-                const consultaTipo = await pool.request()
-                    .input('nombreTipo', sql.NVarChar, `%${tipoTitulacion.trim()}%`)
-                    .query('SELECT TOP 1 idTipoTitulacion FROM tipoTitulacion WHERE nombreTipo LIKE @nombreTipo');
-                if (consultaTipo.recordset.length > 0) {
-                    idTipoFinal = consultaTipo.recordset[0].idTipoTitulacion;
-                }
+        let idTipoFinal = null;
+        if (tipoTitulacion && !isNaN(tipoTitulacion)) {
+            idTipoFinal = parseInt(tipoTitulacion, 10);
+        } else if (tipoTitulacion) {
+            const consultaTipo = await pool.request()
+                .input('nombreTipo', sql.NVarChar(80), String(tipoTitulacion).trim())
+                .query('SELECT TOP 1 idTipoTitulacion FROM tipoTitulacion WHERE nombreTipo = @nombreTipo');
+            if (consultaTipo.recordset.length > 0) {
+                idTipoFinal = consultaTipo.recordset[0].idTipoTitulacion;
             }
+        }
+        if (!idTipoFinal) {
+            if (fs.existsSync(rutaArchivoFisico)) fs.unlinkSync(rutaArchivoFisico);
+            return res.status(400).json({ mensaje: 'Selecciona un tipo de titulación válido.' });
+        }
+        const consultaTipoValido = await pool.request()
+            .input('idTipoTitulacion', sql.Int, idTipoFinal)
+            .query('SELECT idTipoTitulacion FROM tipoTitulacion WHERE idTipoTitulacion = @idTipoTitulacion');
+        if (!consultaTipoValido.recordset.length) {
+            if (fs.existsSync(rutaArchivoFisico)) fs.unlinkSync(rutaArchivoFisico);
+            return res.status(400).json({ mensaje: 'El tipo de titulación seleccionado no existe.' });
         }
 
         // 5. Determinar y validar el ID del Asesor
@@ -316,104 +375,138 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
         const idiomaFinal = idioma ? idioma.trim() : 'Español';
         const periodoFinal = periodo ? periodo.trim() : '2026-1';
 
-        // 6. Insertar en la tabla 'trabajosTitulacion' (incluyendo el total de páginas obtenido del PDF)
-        const insertTrabajo = await pool.request()
-            .input('titulo', sql.NVarChar(255), titulo.trim())
-            .input('resumen', sql.NVarChar(sql.MAX), resumen.trim())
-            .input('numeroPaginas', sql.Int, totalPaginas)
-            .input('idTipoTitulacion', sql.Int, idTipoFinal)
-            .input('idioma', sql.NVarChar(40), idiomaFinal)
-            .input('periodoEntrega', sql.NVarChar(20), periodoFinal)
-            .input('idAsesor', sql.Int, idAsesorFinal)
-            .input('estadoPublicacion', sql.NVarChar(20), 'Borrador')
-            .query(`
-                INSERT INTO trabajosTitulacion (
-                    titulo, resumen, numeroPaginas, idTipoTitulacion, idioma, periodoEntrega,
-                    idAsesor, estadoPublicacion, fechaCreacion
-                )
-                VALUES (
-                    @titulo, @resumen, @numeroPaginas, @idTipoTitulacion, @idioma, @periodoEntrega,
-                    @idAsesor, @estadoPublicacion, GETDATE()
-                );
-                SELECT SCOPE_IDENTITY() AS idTrabajo;
-            `);
+        // 6. Guardar el trabajo, sus relaciones, archivo, etiquetas y bitácora
+        // dentro de una sola transacción para evitar registros incompletos.
+        const transaction = new sql.Transaction(pool);
+        await transaction.begin();
+        try {
+            const insertTrabajo = await new sql.Request(transaction)
+                .input('titulo', sql.NVarChar(255), titulo.trim())
+                .input('resumen', sql.NVarChar(sql.MAX), resumen.trim())
+                .input('numeroPaginas', sql.Int, totalPaginas)
+                .input('idTipoTitulacion', sql.Int, idTipoFinal)
+                .input('idioma', sql.NVarChar(40), idiomaFinal)
+                .input('periodoEntrega', sql.NVarChar(20), periodoFinal)
+                .input('idAsesor', sql.Int, idAsesorFinal)
+                .input('estadoPublicacion', sql.NVarChar(20), 'En Revision')
+                .query(`
+                    INSERT INTO trabajosTitulacion (
+                        titulo, resumen, numeroPaginas, idTipoTitulacion, idioma, periodoEntrega,
+                        idAsesor, estadoPublicacion, fechaCreacion
+                    )
+                    VALUES (
+                        @titulo, @resumen, @numeroPaginas, @idTipoTitulacion, @idioma, @periodoEntrega,
+                        @idAsesor, @estadoPublicacion, GETDATE()
+                    );
+                    SELECT CONVERT(INT, SCOPE_IDENTITY()) AS idTrabajo;
+                `);
 
-        const idTrabajoGenerado = insertTrabajo.recordset[0].idTrabajo;
+            const idTrabajoGenerado = insertTrabajo.recordset[0].idTrabajo;
 
-        // 7. Asociar el trabajo al estudiante en 'trabajoAlumnos'
-        await pool.request()
-            .input('idTrabajo', sql.Int, idTrabajoGenerado)
-            .input('noControl', sql.NVarChar(20), noControl)
-            .query(`
-                IF NOT EXISTS (SELECT 1 FROM trabajoAlumnos WHERE idTrabajo = @idTrabajo AND noControl = @noControl)
-                BEGIN
-                    INSERT INTO trabajoAlumnos (idTrabajo, noControl)
-                    VALUES (@idTrabajo, @noControl);
-                END
-            `);
+            // Asociar al estudiante que sube el trabajo
+            await new sql.Request(transaction)
+                .input('idTrabajo', sql.Int, idTrabajoGenerado)
+                .input('noControl', sql.NVarChar(20), noControl)
+                .query('INSERT INTO trabajoAlumnos (idTrabajo, noControl) VALUES (@idTrabajo, @noControl)');
 
-        // 8. Registrar el archivo en 'archivosDocumentales'
-        const rutaRelativa = '/uploads/' + archivo.filename;
-        await pool.request()
-            .input('idTrabajo', sql.Int, idTrabajoGenerado)
-            .input('nombreArchivo', sql.NVarChar(255), archivo.originalname)
-            .input('rutaArchivo', sql.NVarChar(500), rutaRelativa)
-            .input('tamanoBytes', sql.BigInt, archivo.size)
-            .query(`
-                INSERT INTO archivosDocumentales (
-                    idTrabajo, nombreArchivo, rutaArchivo, tipoArchivo, tamanoBytes, fechaCarga
-                )
-                VALUES (
-                    @idTrabajo, @nombreArchivo, @rutaArchivo, 'PDF', @tamanoBytes, GETDATE()
-                );
-            `);
+            // Si se especificaron coautores/integrantes opcionales, vincularlos también al trabajo
+            let listaCoautores = [];
+            if (Array.isArray(coautor)) {
+                listaCoautores = coautor;
+            } else if (typeof coautor === 'string' && coautor.trim() !== '') {
+                // Soportar valores separados por coma ej: "24390184, 21390888" o JSON string
+                try {
+                    const parsed = JSON.parse(coautor);
+                    if (Array.isArray(parsed)) listaCoautores = parsed;
+                    else listaCoautores = coautor.split(',');
+                } catch (_) {
+                    listaCoautores = coautor.split(',');
+                }
+            }
 
-        // 9. Registrar y asociar los tags en 'tags' y 'trabajoTags'
-        if (tags && typeof tags === 'string' && tags.trim() !== '') {
-            const listaTags = tags.split(',').map(t => t.trim()).filter(t => t.length > 0);
+            // Normalizar y filtrar matrículas únicas que sean distintas a la del autor principal
+            const matriculasCoautores = [...new Set(
+                listaCoautores.map(c => String(c).trim()).filter(c => c !== '' && c !== noControl)
+            )];
 
-            for (const nombreTag of listaTags) {
-                const resultadoTag = await pool.request()
-                    .input('nombreTag', sql.NVarChar(60), nombreTag)
-                    .query(`
-                        IF NOT EXISTS (SELECT 1 FROM tags WHERE LOWER(nombre) = LOWER(@nombreTag))
-                        BEGIN
-                            INSERT INTO tags (nombre) VALUES (@nombreTag);
-                        END
-                        SELECT idTag FROM tags WHERE LOWER(nombre) = LOWER(@nombreTag);
-                    `);
+            for (const matriculaCoautor of matriculasCoautores) {
+                // Validar que exista en la tabla estudiantes (únicamente alumnos)
+                const consultaCoautor = await new sql.Request(transaction)
+                    .input('noControlCoautor', sql.NVarChar(20), matriculaCoautor)
+                    .query('SELECT noControl FROM estudiantes WHERE noControl = @noControlCoautor');
 
-                if (resultadoTag.recordset.length > 0) {
-                    const idTag = resultadoTag.recordset[0].idTag;
-
-                    await pool.request()
+                if (consultaCoautor.recordset.length > 0) {
+                    await new sql.Request(transaction)
                         .input('idTrabajo', sql.Int, idTrabajoGenerado)
-                        .input('idTag', sql.Int, idTag)
+                        .input('noControlCoautor', sql.NVarChar(20), matriculaCoautor)
                         .query(`
-                            IF NOT EXISTS (SELECT 1 FROM trabajoTags WHERE idTrabajo = @idTrabajo AND idTag = @idTag)
-                            BEGIN
-                                INSERT INTO trabajoTags (idTrabajo, idTag) VALUES (@idTrabajo, @idTag);
-                            END
+                            IF NOT EXISTS (SELECT 1 FROM trabajoAlumnos WHERE idTrabajo = @idTrabajo AND noControl = @noControlCoautor)
+                                INSERT INTO trabajoAlumnos (idTrabajo, noControl) VALUES (@idTrabajo, @noControlCoautor)
                         `);
                 }
             }
+
+            const rutaRelativa = '/uploads/' + archivo.filename;
+            await new sql.Request(transaction)
+                .input('idTrabajo', sql.Int, idTrabajoGenerado)
+                .input('nombreArchivo', sql.NVarChar(255), archivo.originalname)
+                .input('rutaArchivo', sql.NVarChar(500), rutaRelativa)
+                .input('tamanoBytes', sql.BigInt, archivo.size)
+                .query(`
+                    INSERT INTO archivosDocumentales (idTrabajo, nombreArchivo, rutaArchivo, tipoArchivo, tamanoBytes, fechaCarga)
+                    VALUES (@idTrabajo, @nombreArchivo, @rutaArchivo, 'PDF', @tamanoBytes, GETDATE())
+                `);
+
+            if (tags && typeof tags === 'string' && tags.trim() !== '') {
+                const listaTags = [...new Set(tags.split(',').map(t => t.trim()).filter(Boolean))];
+                for (const nombreTag of listaTags) {
+                    const resultadoTag = await new sql.Request(transaction)
+                        .input('nombreTag', sql.NVarChar(60), nombreTag)
+                        .query(`
+                            IF NOT EXISTS (SELECT 1 FROM tags WHERE LOWER(nombre) = LOWER(@nombreTag))
+                                INSERT INTO tags (nombre) VALUES (@nombreTag);
+                            SELECT idTag FROM tags WHERE LOWER(nombre) = LOWER(@nombreTag);
+                        `);
+                    if (resultadoTag.recordset.length > 0) {
+                        await new sql.Request(transaction)
+                            .input('idTrabajo', sql.Int, idTrabajoGenerado)
+                            .input('idTag', sql.Int, resultadoTag.recordset[0].idTag)
+                            .query('INSERT INTO trabajoTags (idTrabajo, idTag) VALUES (@idTrabajo, @idTag)');
+                    }
+                }
+            }
+
+            await new sql.Request(transaction)
+                .input('idUsuario', sql.Int, req.usuario.idUsuario)
+                .input('idTrabajo', sql.NVarChar(50), String(idTrabajoGenerado))
+                .input('titulo', sql.NVarChar(255), titulo.trim())
+                .query(`
+                    INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, idRegistroAfectado, detalle, fechaEvento)
+                    VALUES (@idUsuario, N'REGISTRO_TRABAJO', N'trabajosTitulacion', @idTrabajo, CONCAT(N'Se registró el trabajo: ', @titulo), GETDATE())
+                `);
+
+            await transaction.commit();
+            return res.status(201).json({
+                mensaje: 'Proyecto de titulación subido, validado y registrado exitosamente.',
+                trabajo: {
+                    idTrabajo: idTrabajoGenerado,
+                    titulo: titulo,
+                    estado: 'En Revision',
+                    paginasDetectadas: totalPaginas,
+                    tamanoBytes: archivo.size,
+                    archivo: archivo.originalname,
+                    estudiante: noControl
+                }
+            });
+        } catch (errorTransaccion) {
+            try { await transaction.rollback(); } catch (_) { }
+            throw errorTransaccion;
         }
 
-        // 10. Respuesta exitosa con metadatos del PDF validado
-        return res.status(201).json({
-            mensaje: 'Proyecto de titulación subido, validado y registrado exitosamente.',
-            trabajo: {
-                idTrabajo: idTrabajoGenerado,
-                titulo: titulo,
-                estado: 'En Revision',
-                paginasDetectadas: totalPaginas,
-                tamanoBytes: archivo.size,
-                archivo: archivo.originalname,
-                estudiante: noControl
-            }
-        });
-
     } catch (error) {
+        if (archivo && archivo.path && fs.existsSync(archivo.path)) {
+            try { fs.unlinkSync(archivo.path); } catch (_) { }
+        }
         console.error('Error al registrar el trabajo:', error);
         return res.status(500).json({
             mensaje: 'Error interno del servidor al intentar registrar el trabajo.',
@@ -433,37 +526,60 @@ router.get('/mis-trabajos', autenticarEstudiante, async (req, res) => {
         
         // 1. Buscar el número de control del estudiante usando el ID del token
         let noControl = null;
-        if (req.usuario && req.usuario.idUsuario) {
-            const consultaAlumno = await pool.request()
-                .input('idUsuario', sql.Int, req.usuario.idUsuario)
-                .query('SELECT noControl FROM estudiantes WHERE idUsuario = @idUsuario');
-            
-            if (consultaAlumno.recordset.length > 0) {
-                noControl = consultaAlumno.recordset[0].noControl;
-            }
-        }
+        const consultaAlumno = await pool.request()
+            .input('idUsuario', sql.Int, req.usuario.idUsuario)
+            .input('correo', sql.NVarChar(150), req.usuario.correo)
+            .query('SELECT TOP 1 noControl FROM estudiantes WHERE idUsuario = @idUsuario OR correoInstitucional = @correo');
 
-        // Si no hay token (para pruebas), usar el estudiante por defecto
+        if (consultaAlumno.recordset.length > 0) {
+            noControl = consultaAlumno.recordset[0].noControl;
+        }
         if (!noControl) {
-            noControl = '20390123'; 
+            return res.status(404).json({ mensaje: 'No se encontró un perfil de estudiante asociado a tu cuenta.' });
         }
 
-        // 2. Hacer la consulta para traer los trabajos de ese estudiante
+        // 2. Hacer la consulta para traer los trabajos de ese estudiante incluyendo la última revisión del docente
         const resultado = await pool.request()
             .input('noControl', sql.NVarChar(20), noControl)
             .query(`
                 SELECT 
-                t.idTrabajo, 
-                t.titulo, 
-                t.estadoPublicacion, 
-                t.fechaCreacion,
-                tt.nombreTipo AS tipoTitulacion,
-                (SELECT TOP 1 rutaArchivo FROM archivosDocumentales ad WHERE ad.idTrabajo = t.idTrabajo ORDER BY idArchivo DESC) AS archivoRuta,
-                -- Aquí traemos las páginas reales que el pdf-parse detectó al subir el archivo
-                ISNULL((SELECT TOP 1 numeroPaginas FROM trabajosTitulacion WHERE idTrabajo = t.idTrabajo), 0) AS numeroPaginas
+                    t.idTrabajo, 
+                    t.titulo, 
+                    t.resumen AS descripcion,
+                    t.estadoPublicacion, 
+                    t.fechaCreacion,
+                    t.fechaModificacion,
+                    tt.nombreTipo AS tipoTitulacion,
+                    (SELECT TOP 1 rutaArchivo FROM archivosDocumentales ad WHERE ad.idTrabajo = t.idTrabajo ORDER BY idArchivo DESC) AS archivoRuta,
+                    -- Traemos las páginas reales del trabajo
+                    ISNULL(t.numeroPaginas, 0) AS numeroPaginas,
+                    -- Nombre del asesor y departamento asociado
+                    CONCAT(a.nombre, ' ', a.primerApellido) AS asesor,
+                    d.nombreDepartamento AS departamento,
+                    -- Información de la última revisión realizada por el docente (permite mostrar el rechazo y sus observaciones al estudiante)
+                    r.idRevision,
+                    ISNULL(r.estadoRevision, t.estadoPublicacion) AS estadoRevision,
+                    r.observaciones AS ultimasObservaciones,
+                    r.fechaRevision,
+                    -- Tags / Palabras clave del proyecto
+                    (
+                        SELECT STRING_AGG(tg.nombre, ', ')
+                        FROM trabajoTags tt
+                        JOIN tags tg ON tt.idTag = tg.idTag
+                        WHERE tt.idTrabajo = t.idTrabajo
+                    ) AS tags
                 FROM trabajosTitulacion t
                 INNER JOIN trabajoAlumnos ta ON t.idTrabajo = ta.idTrabajo
                 INNER JOIN tipoTitulacion tt ON t.idTipoTitulacion = tt.idTipoTitulacion
+                LEFT JOIN asesores a ON t.idAsesor = a.idAsesor
+                LEFT JOIN departamentos d ON a.idDepartamento = d.idDepartamento
+                OUTER APPLY (
+                    -- Obtenemos la revisión más reciente del docente para este trabajo
+                    SELECT TOP 1 rev.idRevision, rev.estadoRevision, rev.observaciones, rev.fechaRevision
+                    FROM revisiones rev
+                    WHERE rev.idTrabajo = t.idTrabajo
+                    ORDER BY rev.fechaRevision DESC, rev.idRevision DESC
+                ) r
                 WHERE ta.noControl = @noControl
                 ORDER BY t.fechaCreacion DESC
             `);

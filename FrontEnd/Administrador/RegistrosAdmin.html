@@ -132,7 +132,7 @@
 
           <!-- Filtro 2: Módulo -->
           <div class="filter-item">
-            <label class="filter-label">Modulo</label>
+            <label class="filter-label">Módulo</label>
             <div class="filter-select-pill">
               <select id="filterModulo">
                 <option value="todos">Todos</option>
@@ -156,53 +156,13 @@
             <tr>
               <th class="th-fecha">Fecha</th>
               <th>Usuario</th>
-              <th>Accion</th>
-              <th>Modulo</th>
+              <th>Acción</th>
+              <th>Módulo</th>
               <th class="th-center">Rol</th>
             </tr>
           </thead>
-          <tbody>
-            <!-- Fila 1 -->
-            <tr data-fecha="18-05-2024 10:45 AM"
-                data-usuario="Juan Pérez Gómez"
-                data-accion="Subio proyecto"
-                data-modulo="Trabajos"
-                data-rol="Estudiante"
-                data-descripcion="El estudiante subió un nuevo proyecto de titulación titulado 'Sistema Integral de Control de Inventarios' en formato PDF para su proceso de revisión técnica.">
-              <td>##-##-####</td>
-              <td>(Nombre del usuario)</td>
-              <td>Subio proyecto</td>
-              <td>Trabajos</td>
-              <td class="text-center">Rol</td>
-            </tr>
-
-            <!-- Fila 2 -->
-            <tr data-fecha="15-05-2024 03:20 PM"
-                data-usuario="Carlos Mendoza Alcocer"
-                data-accion="Modifico usuario"
-                data-modulo="usuarios"
-                data-rol="Administrador"
-                data-descripcion="Se actualizaron los privilegios departamentales y el estado del usuario docente con número de nómina 18390055 en el módulo de administración.">
-              <td>##-##-####</td>
-              <td>(Nombre del usuario)</td>
-              <td>Modifico usuario</td>
-              <td>usuarios</td>
-              <td class="text-center">Rol</td>
-            </tr>
-
-            <!-- Fila 3 -->
-            <tr data-fecha="12-05-2024 09:15 AM"
-                data-usuario="Laura Morales Canul"
-                data-accion="Registro revision"
-                data-modulo="Revisiones"
-                data-rol="Docente"
-                data-descripcion="El asesor docente registró observaciones y cambió el estado del documento a 'En revisión' solicitando correcciones en la metodología.">
-              <td>##-##-####</td>
-              <td>(Nombre del usuario)</td>
-              <td>Registro revision</td>
-              <td>Revisiones</td>
-              <td class="text-center">Rol</td>
-            </tr>
+          <tbody id="tablaRegistros">
+            <tr><td colspan="5" style="text-align:center;">Cargando registros del sistema...</td></tr>
           </tbody>
         </table>
       </section>
@@ -230,18 +190,18 @@
           <span class="field-val" id="detailUsuario"></span>
         </div>
         <div class="meta-field">
-          <span class="field-label">Accion:</span>
+          <span class="field-label">Acción:</span>
           <span class="field-val" id="detailAccion"></span>
         </div>
         <div class="meta-field">
-          <span class="field-label">Modulo:</span>
+          <span class="field-label">Módulo:</span>
           <span class="field-val" id="detailModulo"></span>
         </div>
 
         <hr class="detail-divider" style="margin-top: 1.25rem;">
 
         <!-- Sección Descripción Amplia -->
-        <h5 class="section-subtitle">Descripcion</h5>
+        <h5 class="section-subtitle">Descripción</h5>
         <div class="description-area" id="detailDescripcion">
           Selecciona un registro de la tabla para consultar los detalles y la descripción de la acción realizada.
         </div>
@@ -262,6 +222,7 @@
   <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
   <script src="../js/session-manager.js"></script>
   <script src="../js/table-detail.js"></script>
+  <script src="../js/registros-admin.js"></script>
 
 </body>
 </html>
