@@ -133,46 +133,4 @@
     });
   }
 
-  /**
-   * Helper global para forzar la descarga de documentos PDF con ventana de guardado
-   * (Evita que el navegador abra el visor PDF en lugar de descargar el archivo).
-   * @param {string} url - URL del archivo PDF en el servidor o blob
-   * @param {string} nombreArchivo - Nombre sugerido para el archivo descargado
-   */
-  window.descargarArchivoPDF = async function (url, nombreArchivo = 'documento.pdf') {
-    if (!url) {
-      alert('No se encontró el documento para descargar.');
-      return;
-    }
-
-    try {
-      const urlCompleta = url.startsWith('http') ? url : `http://localhost:3000${url}`;
-      const token = localStorage.getItem('tecnm_token') || localStorage.getItem('token');
-      const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
-
-      const respuesta = await fetch(urlCompleta, { headers });
-      if (!respuesta.ok) {
-        throw new Error('No fue posible obtener el archivo del servidor.');
-      }
-
-      // Convertimos el contenido a Blob binario para activar el diálogo nativo de guardar archivo
-      const blob = await respuesta.blob();
-      const blobUrl = URL.createObjectURL(blob);
-
-      const enlace = document.createElement('a');
-      enlace.href = blobUrl;
-      enlace.download = nombreArchivo || 'documento.pdf';
-      document.body.appendChild(enlace);
-      enlace.click();
-      document.body.removeChild(enlace);
-
-      // Liberar memoria del blob
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
-    } catch (error) {
-      console.error('Error al descargar archivo:', error);
-      alert('Error al descargar el archivo: ' + error.message);
-    }
-  };
-
 })();
-
