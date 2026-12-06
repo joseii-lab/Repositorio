@@ -16,3 +16,8 @@ BackEnd/uploads/*
 # Archivos del sistema
 .DS_Store
 Thumbs.db
+
+# Caché local y tokens de la API TecNM
+BackEnd/alumnos_cache.json
+BackEnd/docentes_cache.json
+BackEnd/token.json

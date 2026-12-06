@@ -18,6 +18,7 @@ const jwt = require('jsonwebtoken');
 const rutasAdmin = require('./admin');
 const busquedaRouter = require('./busqueda');
 const usuariosRouter = require('./usuarios');
+const TecNMAuthService = require('./TecNMAuthService');
 
 const app = express();
 app.use(express.json());
@@ -99,29 +100,376 @@ const permitirRoles = (...rolesPermitidos) => {
 // ENDPOINT DE LOGIN (/api/auth/login)
 // ==========================================
 app.post('/api/auth/login', async (req, res) => {
-    const { correo, contraseña } = req.body;
+    // Recibir identificador (correo, matrícula o RFC), contraseña y rol opcional
+    const { correo, contraseña, rol } = req.body;
 
     if (!correo || !contraseña) {
-        return res.status(400).json({ mensaje: 'Faltan el correo institucional y la contraseña' });
+        return res.status(400).json({ mensaje: 'Faltan el identificador institucional y la contraseña' });
     }
 
+    // Normalizar el rol solicitado: 'alumno' (default), 'docente' o 'admin'
+    const rolSolicitado = String(rol || 'alumno').trim().toLowerCase();
+    const usarApiAuth = String(process.env.USE_API_AUTH).trim().toLowerCase() === 'true';
+
+    // -------------------------------------------------------------------------
+    // 1. ROL ALUMNO: AUTENTICACIÓN CON API TECNM Y FALLBACK A BD LOCAL
+    // -------------------------------------------------------------------------
+    if (rolSolicitado === 'alumno' && usarApiAuth) {
+        try {
+            // Extraer la matrícula del identificador ingresado (soporta '24390184' o '24390184@chetumal.tecnm.mx')
+            const matricula = String(correo).split('@')[0].trim();
+            const nip = String(contraseña).trim();
+
+            // Intentar validación de credenciales contra la API del TecNM
+            const resultadoApi = await TecNMAuthService.login(matricula, nip);
+
+            // Si la API devuelve Status 200 y el resultado es exitoso
+            if (resultadoApi.success && resultadoApi.status === 200) {
+                const apiData = resultadoApi.data || {};
+
+                // Verificar que el tipo de usuario devuelto por la API sea estrictamente "alumno"
+                if (String(apiData.tipo || '').toLowerCase() === 'alumno') {
+                    const infoAlumno = apiData.data || {};
+                    const correoInstitucional = infoAlumno.correo_institucional || `${matricula}@chetumal.tecnm.mx`;
+                    const nombreCompleto = infoAlumno.nombre_completo || infoAlumno.nombre || matricula;
+
+                    // Mapeo de propiedades de la API
+                    const carreraApi = (infoAlumno.carrera !== undefined && infoAlumno.carrera !== null && String(infoAlumno.carrera).trim() !== '')
+                        ? String(infoAlumno.carrera).trim()
+                        : (infoAlumno.nombre_carrera ? String(infoAlumno.nombre_carrera).trim() : 'N/A');
+
+                    const fechaNacimientoApiRaw = (infoAlumno.fecha_nacimiento !== undefined && infoAlumno.fecha_nacimiento !== null && String(infoAlumno.fecha_nacimiento).trim() !== '')
+                        ? String(infoAlumno.fecha_nacimiento).trim()
+                        : (infoAlumno.fechaNacimiento ? String(infoAlumno.fechaNacimiento).trim() : 'N/A');
+
+                    let pool = await sql.connect(dbConfig);
+
+                    // Buscar si el usuario ya existe en la base de datos local
+                    let consultaUsuario = await pool.request()
+                        .input('correo', sql.VarChar, correoInstitucional)
+                        .query(`
+                            SELECT u.idUsuario, u.correoInstitucional, u.estado, r.codigo as codigoRol, r.nombre as nombreRol
+                            FROM usuarios u
+                            INNER JOIN roles r ON u.idRol = r.idRol
+                            WHERE u.correoInstitucional = @correo
+                        `);
+
+                    let usuarioLocal = consultaUsuario.recordset[0];
+
+                    // Si no existe localmente, registrarlo automáticamente con rol Estudiante (ACT-01)
+                    if (!usuarioLocal) {
+                        const hashContrasena = crypto.createHash('sha256').update(nip).digest('hex');
+                        const insertUsuario = await pool.request()
+                            .input('correo', sql.NVarChar(150), correoInstitucional)
+                            .input('hash', sql.NVarChar(255), hashContrasena)
+                            .query(`
+                                INSERT INTO usuarios (correoInstitucional, contrasenaHash, idRol, estado, fechaCreacion)
+                                VALUES (@correo, @hash, 1, N'Activo', GETDATE());
+                                SELECT CONVERT(INT, SCOPE_IDENTITY()) AS idUsuario;
+                            `);
+
+                        const nuevoIdUsuario = insertUsuario.recordset[0].idUsuario;
+
+                        usuarioLocal = {
+                            idUsuario: nuevoIdUsuario,
+                            correoInstitucional: correoInstitucional,
+                            codigoRol: 'ACT-01',
+                            nombreRol: 'Estudiante',
+                            estado: 'Activo'
+                        };
+                    }
+
+                    // Sincronizar datos del estudiante en la base de datos local
+                    try {
+                        let idCarreraMapeado = null;
+                        if (carreraApi && carreraApi !== 'N/A') {
+                            const busquedaCarrera = await pool.request()
+                                .input('carreraNombre', sql.NVarChar(150), `%${carreraApi}%`)
+                                .query(`
+                                    SELECT TOP 1 idCarrera 
+                                    FROM carreras 
+                                    WHERE nombreLargo LIKE @carreraNombre OR nombreCorto LIKE @carreraNombre
+                                `);
+                            if (busquedaCarrera.recordset.length > 0) {
+                                idCarreraMapeado = busquedaCarrera.recordset[0].idCarrera;
+                            }
+                        }
+
+                        const partesNombre = nombreCompleto.split(' ');
+                        const nombrePila = partesNombre[0] || 'Estudiante';
+                        const primerAp = partesNombre[1] || 'TecNM';
+                        const fechaParaBd = (fechaNacimientoApiRaw && fechaNacimientoApiRaw !== 'N/A' && !isNaN(Date.parse(fechaNacimientoApiRaw)))
+                            ? fechaNacimientoApiRaw.split('T')[0]
+                            : null;
+
+                        await pool.request()
+                            .input('noControl', sql.NVarChar(20), matricula)
+                            .input('idUsuario', sql.Int, usuarioLocal.idUsuario)
+                            .input('nombre', sql.NVarChar(80), nombrePila)
+                            .input('primerApellido', sql.NVarChar(80), primerAp)
+                            .input('correo', sql.NVarChar(150), correoInstitucional)
+                            .input('fechaNacimiento', sql.VarChar(20), fechaParaBd)
+                            .input('idCarrera', sql.Int, idCarreraMapeado || 1)
+                            .query(`
+                                IF NOT EXISTS (SELECT 1 FROM estudiantes WHERE noControl = @noControl)
+                                BEGIN
+                                    INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, correoInstitucional, idCarrera, fechaNacimiento)
+                                    VALUES (@noControl, @idUsuario, @nombre, @primerApellido, @correo, @idCarrera, TRY_CONVERT(DATE, @fechaNacimiento));
+                                END
+                                ELSE
+                                BEGIN
+                                    UPDATE estudiantes 
+                                    SET idUsuario = @idUsuario,
+                                        correoInstitucional = @correo,
+                                        fechaNacimiento = CASE WHEN @fechaNacimiento IS NOT NULL THEN TRY_CONVERT(DATE, @fechaNacimiento) ELSE fechaNacimiento END,
+                                        idCarrera = CASE WHEN @idCarrera IS NOT NULL THEN @idCarrera ELSE idCarrera END
+                                    WHERE noControl = @noControl;
+                                END
+                            `);
+                    } catch (errPerfil) {
+                        console.warn('[API Auth] No se pudo sincronizar el registro en estudiantes:', errPerfil.message);
+                    }
+
+                    // Generar Token JWT del sistema Repositorio
+                    const token = jwt.sign(
+                        { 
+                            idUsuario: usuarioLocal.idUsuario, 
+                            correo: usuarioLocal.correoInstitucional, 
+                            rol: usuarioLocal.codigoRol || 'ACT-01',
+                            nombreRol: usuarioLocal.nombreRol || 'Estudiante',
+                            origen: 'API_TECNM',
+                            carrera: carreraApi,
+                            fechaNacimiento: fechaNacimientoApiRaw
+                        }, 
+                        JWT_SECRET, 
+                        { expiresIn: '2h' }
+                    );
+
+                    // Registrar evento en la bitácora del sistema
+                    try {
+                        await pool.request()
+                            .input('idUsuario', sql.Int, usuarioLocal.idUsuario)
+                            .input('accion', sql.VarChar, 'LOGIN_API_TECNM')
+                            .input('tablaAfectada', sql.VarChar, 'sesiones')
+                            .input('detalle', sql.VarChar, `Inicio de sesión exitoso vía API TecNM para alumno ${matricula}`)
+                            .query(`
+                                INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, detalle, fechaEvento) 
+                                VALUES (@idUsuario, @accion, @tablaAfectada, @detalle, GETDATE())
+                            `);
+                    } catch (_) { }
+
+                    return res.status(200).json({
+                        mensaje: 'Login exitoso vía API TecNM',
+                        token: token,
+                        origen: 'API_TECNM',
+                        usuario: {
+                            idUsuario: usuarioLocal.idUsuario,
+                            correo: usuarioLocal.correoInstitucional,
+                            nombre: nombreCompleto,
+                            matricula: matricula,
+                            carrera: carreraApi,
+                            fechaNacimiento: fechaNacimientoApiRaw,
+                            rolCodigo: usuarioLocal.codigoRol || 'ACT-01',
+                            rolNombre: usuarioLocal.nombreRol || 'Estudiante'
+                        }
+                    });
+                }
+            } else {
+                console.log(`[Autenticación Alumnos] Respuesta no satisfactoria de la API (${resultadoApi.status}). Fallo en API, usando BD local`);
+            }
+        } catch (errorApi) {
+            console.log("Fallo en API de alumnos, usando BD local:", errorApi.message);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. ROL DOCENTE: AUTENTICACIÓN CON API TECNM Y FALLBACK A BD LOCAL
+    // -------------------------------------------------------------------------
+    if (rolSolicitado === 'docente' && usarApiAuth) {
+        try {
+            // El docente puede identificarse por RFC o clave de usuario
+            const rfcDocente = String(correo).split('@')[0].trim();
+            const passwordDocente = String(contraseña).trim();
+
+            console.log(`[Autenticación Docentes] Intentando login en API TecNM para: ${rfcDocente}`);
+
+            // Llamada al método loginDocente en TecNMAuthService
+            const resultadoDocenteApi = await TecNMAuthService.loginDocente(rfcDocente, passwordDocente);
+
+            // Si la API responde con éxito (200) y el tipo devuelto es 'docente'
+            if (resultadoDocenteApi.success && resultadoDocenteApi.status === 200) {
+                const apiData = resultadoDocenteApi.data || {};
+                const tipoUsuario = String(apiData.tipo || '').toLowerCase();
+
+                if (tipoUsuario === 'docente' || tipoUsuario === 'profesor' || tipoUsuario === 'maestro') {
+                    const infoDocente = apiData.data || {};
+                    const correoDocente = infoDocente.correo_institucional || 
+                                          infoDocente.correo_electronico || 
+                                          `${rfcDocente.toLowerCase()}@chetumal.tecnm.mx`;
+                    const nombreCompleto = infoDocente.nombre_completo || 
+                                           infoDocente.nombre || 
+                                           `${infoDocente.nombre_empleado || ''} ${infoDocente.apellidos_empleado || ''}`.trim() || 
+                                           rfcDocente;
+
+                    let pool = await sql.connect(dbConfig);
+
+                    // Buscar o crear la cuenta en la tabla local usuarios con rol Docente (ACT-02)
+                    let consultaUsuario = await pool.request()
+                        .input('correo', sql.VarChar, correoDocente)
+                        .query(`
+                            SELECT u.idUsuario, u.correoInstitucional, u.estado, r.codigo as codigoRol, r.nombre as nombreRol
+                            FROM usuarios u
+                            INNER JOIN roles r ON u.idRol = r.idRol
+                            WHERE u.correoInstitucional = @correo
+                        `);
+
+                    let usuarioLocal = consultaUsuario.recordset[0];
+
+                    if (!usuarioLocal) {
+                        const hashContrasena = crypto.createHash('sha256').update(passwordDocente).digest('hex');
+                        const insertUsuario = await pool.request()
+                            .input('correo', sql.NVarChar(150), correoDocente)
+                            .input('hash', sql.NVarChar(255), hashContrasena)
+                            .query(`
+                                INSERT INTO usuarios (correoInstitucional, contrasenaHash, idRol, estado, fechaCreacion)
+                                VALUES (@correo, @hash, 2, N'Activo', GETDATE());
+                                SELECT CONVERT(INT, SCOPE_IDENTITY()) AS idUsuario;
+                            `);
+
+                        const nuevoIdUsuario = insertUsuario.recordset[0].idUsuario;
+
+                        usuarioLocal = {
+                            idUsuario: nuevoIdUsuario,
+                            correoInstitucional: correoDocente,
+                            codigoRol: 'ACT-02',
+                            nombreRol: 'Docente / Asesor',
+                            estado: 'Activo'
+                        };
+                    }
+
+                    // Sincronizar registro en la tabla 'asesores'
+                    try {
+                        const partes = nombreCompleto.split(' ');
+                        const nombrePila = partes[0] || 'Docente';
+                        const primerAp = partes[1] || 'TecNM';
+
+                        await pool.request()
+                            .input('idUsuario', sql.Int, usuarioLocal.idUsuario)
+                            .input('nombre', sql.NVarChar(80), nombrePila)
+                            .input('primerApellido', sql.NVarChar(80), primerAp)
+                            .input('correo', sql.NVarChar(150), correoDocente)
+                            .query(`
+                                IF NOT EXISTS (SELECT 1 FROM asesores WHERE correoInstitucional = @correo OR idUsuario = @idUsuario)
+                                BEGIN
+                                    INSERT INTO asesores (idUsuario, nombre, primerApellido, correoInstitucional, idDepartamento, idEspecialidad, idNivel)
+                                    VALUES (@idUsuario, @nombre, @primerApellido, @correo, 1, 1, 1);
+                                END
+                                ELSE
+                                BEGIN
+                                    UPDATE asesores 
+                                    SET idUsuario = @idUsuario 
+                                    WHERE correoInstitucional = @correo;
+                                END
+                            `);
+                    } catch (errAsesor) {
+                        console.warn('[API Auth Docentes] Advertencia al sincronizar tabla asesores:', errAsesor.message);
+                    }
+
+                    // Generar Token JWT para el docente
+                    const token = jwt.sign(
+                        {
+                            idUsuario: usuarioLocal.idUsuario,
+                            correo: usuarioLocal.correoInstitucional,
+                            rol: usuarioLocal.codigoRol || 'ACT-02',
+                            nombreRol: usuarioLocal.nombreRol || 'Docente / Asesor',
+                            origen: 'API_TECNM_DOCENTE',
+                            rfc: rfcDocente
+                        },
+                        JWT_SECRET,
+                        { expiresIn: '2h' }
+                    );
+
+                    // Registrar evento en bitácora
+                    try {
+                        await pool.request()
+                            .input('idUsuario', sql.Int, usuarioLocal.idUsuario)
+                            .input('accion', sql.VarChar, 'LOGIN_API_DOCENTE')
+                            .input('tablaAfectada', sql.VarChar, 'sesiones')
+                            .input('detalle', sql.VarChar, `Inicio de sesión exitoso vía API TecNM para docente ${rfcDocente}`)
+                            .query(`
+                                INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, detalle, fechaEvento) 
+                                VALUES (@idUsuario, @accion, @tablaAfectada, @detalle, GETDATE())
+                            `);
+                    } catch (_) { }
+
+                    return res.status(200).json({
+                        mensaje: 'Login de docente exitoso vía API TecNM',
+                        token: token,
+                        origen: 'API_TECNM_DOCENTE',
+                        usuario: {
+                            idUsuario: usuarioLocal.idUsuario,
+                            correo: usuarioLocal.correoInstitucional,
+                            nombre: nombreCompleto,
+                            rfc: rfcDocente,
+                            rolCodigo: usuarioLocal.codigoRol || 'ACT-02',
+                            rolNombre: usuarioLocal.nombreRol || 'Docente / Asesor'
+                        }
+                    });
+                }
+            } else {
+                // Requerimiento: Si la API responde con error, mostrar log y continuar a BD local
+                console.log("Fallo en API de docentes, usando BD local");
+            }
+        } catch (errorDocenteApi) {
+            // Requerimiento: Si la llamada a la API falla por timeout o error de red, NO lanzar error fatal
+            console.log("Fallo en API de docentes, usando BD local:", errorDocenteApi.message);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. VALIDACIÓN LOCAL CON BASE DE DATOS (RESPALDO / FALLBACK / ADMIN)
+    // -------------------------------------------------------------------------
     try {
         let pool = await sql.connect(dbConfig);
 
-        let result = await pool.request()
-            .input('correo', sql.VarChar, correo)
+        // Limpiar identificador ingresado para consultar la base de datos local
+        let correoBusqueda = String(correo).trim();
+
+        // Si el usuario ingresó solo el prefijo o RFC sin @, intentar buscarlo por coincidencia o correo institucional
+        let consultaUsuarioLocal = await pool.request()
+            .input('correoExacto', sql.NVarChar(150), correoBusqueda)
+            .input('correoPrefijo', sql.NVarChar(150), `${correoBusqueda}%`)
             .query(`
                 SELECT u.idUsuario, u.correoInstitucional, u.contrasenaHash, u.estado, r.codigo as codigoRol, r.nombre as nombreRol
                 FROM usuarios u
                 INNER JOIN roles r ON u.idRol = r.idRol
-                WHERE u.correoInstitucional = @correo
+                WHERE u.correoInstitucional = @correoExacto 
+                   OR u.correoInstitucional LIKE @correoPrefijo
             `);
 
-        if (result.recordset.length === 0) {
-            return res.status(401).json({ mensaje: 'Credenciales inválidas (correo no encontrado)' });
+        // Si no se encuentra con la búsqueda directa y es docente, intentar buscar por la tabla asesores
+        if (consultaUsuarioLocal.recordset.length === 0 && rolSolicitado === 'docente') {
+            consultaUsuarioLocal = await pool.request()
+                .input('rfcDoc', sql.NVarChar(100), correoBusqueda)
+                .query(`
+                    SELECT u.idUsuario, u.correoInstitucional, u.contrasenaHash, u.estado, r.codigo as codigoRol, r.nombre as nombreRol
+                    FROM asesores a
+                    INNER JOIN usuarios u ON a.idUsuario = u.idUsuario
+                    INNER JOIN roles r ON u.idRol = r.idRol
+                    WHERE a.correoInstitucional LIKE '%' + @rfcDoc + '%'
+                `);
         }
 
-        const usuario = result.recordset[0];
+        if (consultaUsuarioLocal.recordset.length === 0) {
+            return res.status(401).json({ mensaje: 'Credenciales inválidas (usuario no encontrado)' });
+        }
+
+        const usuario = consultaUsuarioLocal.recordset[0];
+
+        // Validar correspondencia con el rol seleccionado si es admin
+        if (rolSolicitado === 'admin' && usuario.codigoRol !== 'ACT-03') {
+            return res.status(401).json({ mensaje: 'El usuario ingresado no cuenta con privilegios de Administrador.' });
+        }
 
         if (usuario.estado !== 'Activo') {
             return res.status(401).json({ mensaje: `Acceso denegado. El estado de la cuenta es: ${usuario.estado}` });
@@ -146,16 +494,18 @@ app.post('/api/auth/login', async (req, res) => {
             { expiresIn: '2h' }
         );
 
-        // Registro de log
-        await pool.request()
-            .input('idUsuario', sql.Int, usuario.idUsuario)
-            .input('accion', sql.VarChar, 'LOGIN')
-            .input('tablaAfectada', sql.VarChar, 'sesiones')
-            .input('detalle', sql.VarChar, 'Inicio de sesión exitoso desde API REST')
-            .query(`
-                INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, detalle, fechaEvento) 
-                VALUES (@idUsuario, @accion, @tablaAfectada, @detalle, GETDATE())
-            `);
+        // Registro de log en BD
+        try {
+            await pool.request()
+                .input('idUsuario', sql.Int, usuario.idUsuario)
+                .input('accion', sql.VarChar, 'LOGIN_LOCAL')
+                .input('tablaAfectada', sql.VarChar, 'sesiones')
+                .input('detalle', sql.VarChar, `Inicio de sesión exitoso en BD local (rol: ${rolSolicitado})`)
+                .query(`
+                    INSERT INTO logsSistema (idUsuario, accion, tablaAfectada, detalle, fechaEvento) 
+                    VALUES (@idUsuario, @accion, @tablaAfectada, @detalle, GETDATE())
+                `);
+        } catch (_) { }
 
         res.status(200).json({
             mensaje: 'Login exitoso',
@@ -169,7 +519,7 @@ app.post('/api/auth/login', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Error en el servidor:', error);
+        console.error('Error en el servidor durante login local:', error);
         res.status(500).json({ mensaje: 'Error interno del servidor', error: error.message });
     }
 });
@@ -233,6 +583,14 @@ app.get('/api/estudiante/mis-proyectos', verificarToken, permitirRoles('ACT-01')
 const trabajosRouter = require('./trabajos');
 app.use('/api/estudiante', trabajosRouter);
 
+// Endpoint global / alias para búsqueda de alumno con Caché y Fallback en vivo
+app.get('/api/buscar-alumno/:matricula', verificarToken, async (req, res) => {
+    const matricula = req.params.matricula;
+    req.params.noControl = matricula;
+    // Delegar al handler de buscar-estudiante
+    return trabajosRouter.handle(req, res);
+});
+
 // =========================================================================
 // ACTIVIDAD 25: MÓDULO DE REVISIÓN Y DICTAMEN DEL DOCENTE (ACT-02)
 // =========================================================================
@@ -251,6 +609,22 @@ app.use('/api/admin', verificarToken, permitirRoles('ACT-03'), rutasAdmin); // <
 // ACTIVIDAD 27: MÓDULO DE Busqueda por tags(ADMIN - ACT-03)
 // =========================================================================
 app.use('/api/busqueda', busquedaRouter);
+
+// =========================================================================
+// MÓDULO DE DOCENTES Y DEPARTAMENTOS AGRUPADOS (API TECNM + CACHÉ LOCAL)
+// =========================================================================
+app.get('/api/docentes/agrupados', async (req, res) => {
+    try {
+        const datos = await TecNMAuthService.obtenerDocentesAgrupados();
+        res.status(200).json(datos);
+    } catch (error) {
+        console.error('Error al obtener docentes agrupados:', error);
+        res.status(500).json({
+            mensaje: 'Error al obtener docentes y departamentos agrupados',
+            error: error.message
+        });
+    }
+});
 
 // Módulo de Asesores por Departamento
 const asesoresRouter = require('./asesores');

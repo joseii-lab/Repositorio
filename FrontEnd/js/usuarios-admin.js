@@ -1,5 +1,7 @@
 // ==========================================
 // CRUD DE USUARIOS (ADMINISTRADOR)
+// Búsqueda bajo demanda: solo carga locales al inicio,
+// busca en API cuando el admin escribe en el buscador.
 // ==========================================
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -9,74 +11,167 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (!tbody) return;
 
-    // 1. CARGAR USUARIOS (READ)
+    // 1. CARGAR USUARIOS (READ) - Ahora con búsqueda bajo demanda
     async function cargarUsuarios() {
         try {
             if (!token) throw new Error('No hay una sesión activa. Inicia sesión nuevamente.');
-            const res = await fetch('http://localhost:3000/api/admin/usuarios', {
+
+            // Obtener valores actuales de filtros para consultar al backend
+            const inputBuscar = document.querySelector('.search-input');
+            const texto = inputBuscar ? inputBuscar.value.trim() : '';
+            const filtroRol = document.getElementById('filterRol')?.value || 'todos';
+            const filtroEstado = document.getElementById('filterEstado')?.value || 'todos';
+
+            const params = new URLSearchParams();
+            // Solo enviar búsqueda si tiene al menos 2 caracteres
+            if (texto.length >= 2) params.append('buscar', texto);
+            if (filtroRol && filtroRol !== 'todos') params.append('rol', filtroRol);
+            if (filtroEstado && filtroEstado !== 'todos') params.append('estado', filtroEstado);
+
+            const queryString = params.toString() ? `?${params.toString()}` : '';
+
+            // Mostrar indicador de carga
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#6b7280;"><span class="material-symbols-outlined" style="animation:spin 1s linear infinite;vertical-align:middle;">progress_activity</span> Cargando...</td></tr>';
+
+            const res = await fetch(`http://localhost:3000/api/admin/usuarios${queryString}`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             const datos = await res.json();
             if (!res.ok) throw new Error(datos.mensaje || 'No fue posible consultar los usuarios.');
-            todosLosUsuarios = Array.isArray(datos) ? datos : [];
-            aplicarFiltros();
+
+            // El backend ahora envía un objeto con metadatos
+            const respuesta = datos.usuarios ? datos : { usuarios: (Array.isArray(datos) ? datos : []), totalMostrados: 0, totalApi: 0, hayMasResultados: false, busquedaActiva: false };
+            todosLosUsuarios = respuesta.usuarios;
+            renderizarTabla(todosLosUsuarios, respuesta);
         } catch (error) {
             console.error('Error al cargar usuarios:', error);
             tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:red;">${error.message || 'Error al cargar los datos.'}</td></tr>`;
         }
     }
 
-    // NUEVA FUNCIÓN: FILTRAR Y PINTAR LA TABLA
-    function aplicarFiltros() {
-        const inputBuscar = document.querySelector('.search-input');
-        const texto = inputBuscar ? inputBuscar.value.toLowerCase() : '';
-        
-        const filtroRol = document.getElementById('filterRol').value.toLowerCase();
-        const filtroEstado = document.getElementById('filterEstado').value.toLowerCase();
+    // FUNCIÓN DE RENDERIZADO EN TABLA
+    function renderizarTabla(lista, metadatos) {
         const filtroFecha = document.getElementById('filterFecha')?.value || 'todos';
 
-        const filtrados = todosLosUsuarios.filter(u => {
-            const coincideTexto = (u.correoInstitucional || '').toLowerCase().includes(texto) ||
-                                  (u.nombreCompleto || '').toLowerCase().includes(texto) ||
-                                  (u.noControl || '').toLowerCase().includes(texto) ||
-                                  (u.rolNombre && u.rolNombre.toLowerCase().includes(texto));
-            const coincideRol = (filtroRol === 'todos') || (u.rolNombre && u.rolNombre.toLowerCase().includes(filtroRol));
-            const coincideEstado = (filtroEstado === 'todos') || (u.estado && u.estado.toLowerCase() === filtroEstado);
-            const fecha = u.fechaCreacionOrden ? new Date(u.fechaCreacionOrden) : null;
-            let coincideFecha = true;
-            if (fecha && filtroFecha === 'recientes') coincideFecha = (Date.now() - fecha.getTime()) <= 30 * 24 * 60 * 60 * 1000;
-            if (fecha && filtroFecha === 'antiguos') coincideFecha = (Date.now() - fecha.getTime()) > 30 * 24 * 60 * 60 * 1000;
-            return coincideTexto && coincideRol && coincideEstado && coincideFecha;
-        });
+        // Filtro de fecha en cliente (no depende de la API)
+        let filtrados = lista;
+        if (filtroFecha !== 'todos') {
+            filtrados = lista.filter(u => {
+                const fecha = u.fechaCreacionOrden ? new Date(u.fechaCreacionOrden) : null;
+                if (!fecha) return true;
+                if (filtroFecha === 'recientes') return (Date.now() - fecha.getTime()) <= 30 * 24 * 60 * 60 * 1000;
+                if (filtroFecha === 'antiguos') return (Date.now() - fecha.getTime()) > 30 * 24 * 60 * 60 * 1000;
+                return true;
+            });
+        }
 
         tbody.innerHTML = '';
+
         if (filtrados.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">No se encontraron usuarios con esos filtros.</td></tr>';
+            const inputBuscar = document.querySelector('.search-input');
+            const texto = inputBuscar ? inputBuscar.value.trim() : '';
+            const msgVacio = texto.length >= 2
+                ? 'No se encontraron usuarios con esa búsqueda.'
+                : 'No hay usuarios registrados localmente. Usa el buscador para encontrar alumnos o docentes de la API.';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">${msgVacio}</td></tr>`;
+            actualizarInfoResultados(metadatos);
             return;
         }
 
-        filtrados.forEach(u => {
+        // Limitar a 50 filas máximo en el DOM
+        const aRenderizar = filtrados.slice(0, 50);
+
+        aRenderizar.forEach(u => {
             const tr = document.createElement('tr');
+            const esApi = u.origen === 'API';
+
+            // Badge de origen para distinguir visualmente usuarios de la API vs locales
+            const origenBadge = esApi 
+                ? `<span style="display:inline-block; margin-left:6px; background:#e0e7ff; color:#3730a3; padding:2px 7px; border-radius:10px; font-size:0.72rem; font-weight:700;">API</span>`
+                : `<span style="display:inline-block; margin-left:6px; background:#f1f5f9; color:#475569; padding:2px 7px; border-radius:10px; font-size:0.72rem; font-weight:700;">Local</span>`;
+
+            // Columna de acciones: si es de la API, deshabilitar y mostrar candado (solo lectura)
+            const botonesAccion = esApi
+                ? `
+                    <span title="Usuario de la API del TecNM (Solo lectura)" style="display:inline-flex; align-items:center; gap:0.25rem; color:#94a3b8; font-size:0.8rem; font-weight:600; cursor:not-allowed; padding:3px 8px; background:#f8fafc; border-radius:6px; border:1px solid #e2e8f0;">
+                        <span class="material-symbols-outlined" style="font-size:16px;">lock</span> Solo lectura
+                    </span>
+                  `
+                : `
+                    <button class="action-btn btn-edit" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}" title="Editar usuario local">
+                        <span class="material-symbols-outlined">edit</span>
+                    </button>
+                    <button class="action-btn btn-delete" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}" title="Eliminar usuario local">
+                        <span class="material-symbols-outlined">delete</span>
+                    </button>
+                  `;
+
             tr.innerHTML = `
-                <td>${u.nombreCompleto || u.correoInstitucional.split('@')[0]}</td>
+                <td><strong>${u.nombreCompleto || u.correoInstitucional.split('@')[0]}</strong>${origenBadge}</td>
                 <td>${u.correoInstitucional}</td>
                 <td>${u.noControl || u.numeroEmpleado || 'N/A'}</td>
                 <td>${u.rolNombre}</td>
                 <td><span class="status-pill ${u.estado === 'Activo' ? 'status-approved' : 'status-rejected'}">${u.estado}</span></td>
                 <td>${u.fechaCreacion || 'No disponible'}</td>
-                <td class="text-center">
-                    <button class="action-btn btn-edit" data-id="${u.idUsuario}" data-correo="${u.correoInstitucional}">
-                        <span class="material-symbols-outlined">edit</span>
-                    </button>
-                    <button class="action-btn btn-delete" data-id="${u.idUsuario}">
-                        <span class="material-symbols-outlined">delete</span>
-                    </button>
-                </td>
+                <td class="text-center">${botonesAccion}</td>
             `;
+
+            // Configurar datos para el panel lateral de detalles al hacer clic en la fila
+            tr.addEventListener('click', (e) => {
+                // Si hizo clic en un botón de acción, no abrir el panel
+                if (e.target.closest('button')) return;
+
+                const detailNombre = document.getElementById('detailNombre');
+                const detailMatricula = document.getElementById('detailMatricula');
+                const detailCorreo = document.getElementById('detailCorreo');
+                const detailRol = document.getElementById('detailRol');
+                const detailDepto = document.getElementById('detailDepto');
+                const detailEstado = document.getElementById('detailEstado');
+                const detailFechaAlta = document.getElementById('detailFechaAlta');
+                const panel = document.getElementById('detailSidebar');
+
+                if (detailNombre) detailNombre.textContent = `${u.nombreCompleto || '---'} (${u.origen || 'Local'})`;
+                if (detailMatricula) detailMatricula.textContent = u.noControl || u.numeroEmpleado || '---';
+                if (detailCorreo) detailCorreo.textContent = u.correoInstitucional || '---';
+                if (detailRol) detailRol.textContent = u.rolNombre || '---';
+                if (detailDepto) detailDepto.textContent = u.departamento || u.carrera || '---';
+                if (detailEstado) detailEstado.textContent = u.estado || 'Activo';
+                if (detailFechaAlta) detailFechaAlta.textContent = u.fechaCreacion || '---';
+
+                if (panel) panel.classList.add('open');
+            });
+
             tbody.appendChild(tr);
         });
 
-        configurarBotonesAccion(); // Vuelve a activar los botones de editar/borrar
+        configurarBotonesAccion(); // Configurar botones de editar/borrar locales
+        actualizarInfoResultados(metadatos);
+    }
+
+    // Mostrar indicador de cuántos resultados se muestran y si hay más
+    function actualizarInfoResultados(metadatos) {
+        let infoEl = document.getElementById('infoResultados');
+        if (!infoEl) {
+            // Crear el elemento si no existe (se inserta después de la tabla)
+            const tabla = tbody.closest('table');
+            if (tabla) {
+                infoEl = document.createElement('div');
+                infoEl.id = 'infoResultados';
+                infoEl.style.cssText = 'padding:8px 12px; font-size:0.82rem; color:#6b7280; text-align:right; border-top:1px solid #e5e7eb;';
+                tabla.parentNode.insertBefore(infoEl, tabla.nextSibling);
+            }
+        }
+        if (infoEl && metadatos) {
+            const partes = [];
+            partes.push(`${metadatos.totalMostrados || todosLosUsuarios.length} usuario(s) mostrados`);
+            if (metadatos.totalLocales !== undefined) partes.push(`${metadatos.totalLocales} locales`);
+            if (metadatos.totalApi > 0) partes.push(`${metadatos.totalApi} de la API`);
+            if (metadatos.hayMasResultados) partes.push('<strong style="color:#d97706;">⚠ Hay más resultados, refina tu búsqueda</strong>');
+            if (!metadatos.busquedaActiva && metadatos.totalApi === 0) {
+                partes.push('<em>Escribe al menos 2 caracteres para buscar en la API</em>');
+            }
+            infoEl.innerHTML = partes.join(' · ');
+        }
     }
 
     // 2. CREAR USUARIO (MODAL DIALOG)
@@ -323,10 +418,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // EVENTOS PARA LOS FILTROS
-    document.querySelector('.search-input').addEventListener('input', aplicarFiltros);
-    document.getElementById('filterRol').addEventListener('change', aplicarFiltros);
-    document.getElementById('filterEstado').addEventListener('change', aplicarFiltros);
-    document.getElementById('filterFecha')?.addEventListener('change', aplicarFiltros);
-    // Iniciar la carga al abrir la página
+    // Debounce de 500ms - solo busca en API si hay 2+ caracteres
+    let debounceTimer;
+    const inputBuscarEl = document.querySelector('.search-input');
+    if (inputBuscarEl) {
+        inputBuscarEl.addEventListener('input', () => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+                cargarUsuarios();
+            }, 500);
+        });
+    }
+
+    const formBuscar = document.querySelector('.search-top-row');
+    if (formBuscar) {
+        formBuscar.addEventListener('submit', (e) => {
+            e.preventDefault();
+            clearTimeout(debounceTimer);
+            cargarUsuarios();
+        });
+    }
+
+    const selectRol = document.getElementById('filterRol');
+    if (selectRol) selectRol.addEventListener('change', () => cargarUsuarios());
+
+    const selectEstado = document.getElementById('filterEstado');
+    if (selectEstado) selectEstado.addEventListener('change', () => cargarUsuarios());
+
+    const selectFecha = document.getElementById('filterFecha');
+    if (selectFecha) selectFecha.addEventListener('change', () => renderizarTabla(todosLosUsuarios, {}));
+
+    // Iniciar la carga al abrir la página (solo usuarios locales, rápido)
     cargarUsuarios();
 });

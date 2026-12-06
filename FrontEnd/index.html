@@ -44,22 +44,38 @@
             <h1 class="card-title">Inicio de sesion</h1>
           </div>
 
+          <!-- Selector visual de Rol para el inicio de sesión -->
+          <div class="role-selector-container" role="tablist" aria-label="Seleccionar rol de usuario">
+            <button type="button" class="role-tab active" data-role="alumno" role="tab" aria-selected="true">
+              <span class="material-symbols-outlined tab-icon">school</span>
+              <span>Estudiante</span>
+            </button>
+            <button type="button" class="role-tab" data-role="docente" role="tab" aria-selected="false">
+              <span class="material-symbols-outlined tab-icon">badge</span>
+              <span>Docente</span>
+            </button>
+            <button type="button" class="role-tab" data-role="admin" role="tab" aria-selected="false">
+              <span class="material-symbols-outlined tab-icon">admin_panel_settings</span>
+              <span>Administrador</span>
+            </button>
+          </div>
+
           <!-- Formulario de acceso institucional -->
           <form class="login-form" autocomplete="on" novalidate>
 
-            <!-- Campo Identificador / Matrícula -->
+            <!-- Campo Identificador Dinámico (Matrícula / RFC / Usuario) -->
             <div class="form-group">
-              <label for="usuario" class="form-label">Matrícula:</label>
+              <label for="usuario" id="labelUsuario" class="form-label">Matrícula:</label>
               <div class="input-pill">
                 <span class="input-icon" aria-hidden="true">
-                  <span class="material-symbols-outlined">badge</span>
+                  <span class="material-symbols-outlined" id="iconoIdentificador">badge</span>
                 </span>
                 <input 
                   type="text" 
                   id="usuario" 
                   name="usuario" 
                   class="form-control" 
-                  placeholder="Introducir Matricula" 
+                  placeholder="Introducir Matrícula" 
                   autocomplete="username"
                   required
                 />

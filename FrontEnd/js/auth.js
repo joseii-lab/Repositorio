@@ -27,12 +27,74 @@
     const formularioLogin = document.querySelector('.login-form');
     const campoUsuario = document.getElementById('usuario');
     const campoPassword = document.getElementById('password');
+    const labelUsuario = document.getElementById('labelUsuario');
+    const iconoIdentificador = document.getElementById('iconoIdentificador');
+    const roleTabs = document.querySelectorAll('.role-tab');
 
     if (!formularioLogin || !campoUsuario || !campoPassword) {
       return;
     }
 
-    // Si había una matrícula guardada previamente, precargarla
+    // Rol seleccionado por defecto: 'alumno'
+    let rolSeleccionado = 'alumno';
+
+    // -------------------------------------------------------------------------
+    // SELECTOR VISUAL DE ROL (UX)
+    // -------------------------------------------------------------------------
+    // Configuración dinámica de textos y placeholders según el rol elegido
+    const configuracionRoles = {
+      alumno: {
+        label: 'Matrícula:',
+        placeholder: 'Introducir Matrícula',
+        icono: 'school',
+        mensajeVacio: 'Por favor, ingresa tu matrícula institucional.'
+      },
+      docente: {
+        label: 'RFC:',
+        placeholder: 'Introducir RFC',
+        icono: 'badge',
+        mensajeVacio: 'Por favor, ingresa tu RFC o clave de docente.'
+      },
+      admin: {
+        label: 'Usuario:',
+        placeholder: 'Introducir Usuario',
+        icono: 'admin_panel_settings',
+        mensajeVacio: 'Por favor, ingresa tu usuario de administrador.'
+      }
+    };
+
+    roleTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const nuevoRol = tab.dataset.role;
+        if (!nuevoRol || nuevoRol === rolSeleccionado) return;
+
+        // Actualizar estado activo en la interfaz
+        roleTabs.forEach(t => {
+          t.classList.remove('active');
+          t.setAttribute('aria-selected', 'false');
+        });
+        tab.classList.add('active');
+        tab.setAttribute('aria-selected', 'true');
+
+        rolSeleccionado = nuevoRol;
+        const config = configuracionRoles[rolSeleccionado];
+
+        // Modificar etiqueta, placeholder e icono dinámicamente
+        if (labelUsuario && config) {
+          labelUsuario.textContent = config.label;
+        }
+        if (campoUsuario && config) {
+          campoUsuario.placeholder = config.placeholder;
+        }
+        if (iconoIdentificador && config) {
+          iconoIdentificador.textContent = config.icono;
+        }
+
+        campoUsuario.focus();
+      });
+    });
+
+    // Si había una matrícula guardada previamente y el rol es alumno, precargarla
     const ultimaMatricula = localStorage.getItem('tecnm_ultima_matricula');
     if (ultimaMatricula && !campoUsuario.value) {
       campoUsuario.value = ultimaMatricula;
@@ -43,10 +105,11 @@
 
       const usuarioVal = campoUsuario.value.trim();
       const passwordVal = campoPassword.value.trim();
+      const configRol = configuracionRoles[rolSeleccionado] || configuracionRoles.alumno;
 
       // Validación 1: Campos obligatorios
       if (!usuarioVal) {
-        mostrarNotificacion('Por favor, ingresa tu matrícula institucional.', 'error');
+        mostrarNotificacion(configRol.mensajeVacio, 'error');
         campoUsuario.focus();
         return;
       }
@@ -60,11 +123,13 @@
       // Normalizar identificador para consultar la tabla usuarios en la BD
       let correoPayload = usuarioVal;
       if (!correoPayload.includes('@')) {
-        if (correoPayload.toLowerCase() === 'admin') {
+        if (rolSeleccionado === 'admin' || correoPayload.toLowerCase() === 'admin') {
           correoPayload = 'admin.repo@chetumal.tecnm.mx';
-        } else if (correoPayload.toLowerCase() === 'docente') {
-          correoPayload = 'docente.juan@chetumal.tecnm.mx';
+        } else if (rolSeleccionado === 'docente') {
+          // Si el docente ingresa su RFC, se envía tal cual en el payload y se normaliza
+          correoPayload = usuarioVal;
         } else {
+          // Estudiantes: matrícula institucional
           correoPayload = `${correoPayload}@chetumal.tecnm.mx`;
         }
       }
@@ -77,7 +142,8 @@
           },
           body: JSON.stringify({
             correo: correoPayload,
-            contraseña: passwordVal
+            contraseña: passwordVal,
+            rol: rolSeleccionado // Enviamos el rol seleccionado ('alumno', 'docente', 'admin')
           })
         });
 
@@ -91,12 +157,14 @@
         // Guardar sesión activa y token JWT
         localStorage.setItem('session_active', 'true');
         localStorage.setItem('tecnm_token', datos.token);
-        localStorage.setItem('tecnm_ultima_matricula', usuarioVal);
+        if (rolSeleccionado === 'alumno') {
+          localStorage.setItem('tecnm_ultima_matricula', usuarioVal);
+        }
 
         sessionStorage.setItem('token', datos.token);
         sessionStorage.setItem('usuario_rol', datos.usuario.rolNombre);
         sessionStorage.setItem('usuario_rol_codigo', datos.usuario.rolCodigo);
-        sessionStorage.setItem('usuario_nombre', datos.usuario.correo.split('@')[0]);
+        sessionStorage.setItem('usuario_nombre', datos.usuario.nombre || datos.usuario.correo.split('@')[0]);
 
         // Determinación del panel de destino según el código de rol (ACT-01 a ACT-06)
         if (datos.usuario.rolCodigo === 'ACT-03' || datos.usuario.rolNombre === 'Administrador del Repositorio') {

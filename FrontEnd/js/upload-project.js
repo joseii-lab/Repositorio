@@ -205,8 +205,9 @@
               coauthorInfo.style.justifyContent = 'space-between';
               coauthorInfo.style.gap = '0.5rem';
               coauthorInfo.style.color = '#15803d'; // Verde éxito
+              const origenBadge = data.origen ? ` <small style="background: #e2e8f0; color: #475569; padding: 2px 6px; border-radius: 6px; font-size: 0.72rem; font-weight: 500;">[${data.origen}]</small>` : '';
               coauthorInfo.innerHTML = `
-                <span>✓ <strong>${data.nombreCompleto}</strong> (${data.carrera})</span>
+                <span>✓ <strong>${data.nombreCompleto}</strong> (${data.carrera})${origenBadge}</span>
                 <button type="button" id="btnConfirmCoauthor" style="background-color: #16365c; color: white; border: none; border-radius: 14px; padding: 0.25rem 0.65rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 0.2rem;">
                   <span class="material-symbols-outlined" style="font-size: 16px;">add</span> Agregar
                 </button>
@@ -248,46 +249,88 @@
   }
 
   /**
-   * 3. Configura el filtrado dinámico de asesores según el departamento seleccionado
+   * 3. Configura la carga dinámica de Departamentos y el filtrado en cascada de Asesores
+   *    utilizando el endpoint /api/docentes/agrupados (API TecNM + Caché).
    */
-  function inicializarSelectorAsesores() {
+  async function inicializarSelectorAsesores() {
     const selectDepartamento = document.getElementById('departamento');
     const selectAsesor = document.getElementById('asesor');
 
     if (!selectDepartamento || !selectAsesor) return;
 
-    selectDepartamento.addEventListener('change', async () => {
-      const idDepartamento = selectDepartamento.value;
-      if (!idDepartamento) return;
+    // Estructura en memoria para almacenar la lista completa de docentes
+    let todosLosDocentes = [];
 
-      // Estado de espera visual mientras se consultan los asesores
-      selectAsesor.innerHTML = '<option value="" disabled selected>Cargando asesores...</option>';
-      selectAsesor.disabled = true;
+    // Estado inicial de espera
+    selectDepartamento.innerHTML = '<option value="" disabled selected>Cargando departamentos...</option>';
+    selectDepartamento.disabled = true;
+    selectAsesor.innerHTML = '<option value="" disabled selected>Seleccione primero un departamento</option>';
+    selectAsesor.disabled = true;
 
-      try {
-        const respuesta = await fetch(`http://localhost:3000/api/asesores/${encodeURIComponent(idDepartamento)}`);
-        if (!respuesta.ok) {
-          throw new Error('Error al consultar los asesores del departamento.');
+    try {
+      // 1. Obtener los departamentos y docentes agrupados desde el Backend
+      const token = localStorage.getItem('tecnm_token') || localStorage.getItem('token');
+      const respuesta = await fetch('http://localhost:3000/api/docentes/agrupados', {
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : ''
         }
+      });
 
-        const asesores = await respuesta.json();
+      if (!respuesta.ok) {
+        throw new Error(`HTTP ${respuesta.status}: No se pudieron cargar los docentes y departamentos.`);
+      }
 
-        selectAsesor.innerHTML = '<option value="" disabled selected>Seleccione un asesor</option>';
+      const datos = await respuesta.json();
+      const departamentos = datos.departamentos || [];
+      todosLosDocentes = datos.docentes || [];
 
-        if (asesores.length === 0) {
-          selectAsesor.innerHTML = '<option value="" disabled selected>No hay asesores disponibles en este departamento</option>';
-        } else {
-          asesores.forEach((asesor) => {
-            const opcion = document.createElement('option');
-            opcion.value = asesor.idAsesor;
-            opcion.textContent = asesor.nombreCompleto;
-            selectAsesor.appendChild(opcion);
-          });
-        }
-      } catch (error) {
-        console.error('Error al cargar asesores:', error);
-        selectAsesor.innerHTML = '<option value="" disabled selected>Error al cargar asesores</option>';
-      } finally {
+      // 2. Llenar el <select> de Departamento con la lista única
+      selectDepartamento.innerHTML = '<option value="" disabled selected>Seleccione departamento</option>';
+      departamentos.forEach((depto) => {
+        const opcion = document.createElement('option');
+        opcion.value = depto;
+        opcion.textContent = depto;
+        selectDepartamento.appendChild(opcion);
+      });
+
+      selectDepartamento.disabled = false;
+
+    } catch (error) {
+      console.error('Error al cargar catálogo de docentes:', error);
+      selectDepartamento.innerHTML = '<option value="" disabled selected>Error al cargar departamentos</option>';
+      // Si falla, permitir interacción con opciones estáticas de respaldo
+      selectDepartamento.disabled = false;
+    }
+
+    // 3. Evento 'change' en Departamento: vaciar y filtrar Asesores en cascada
+    selectDepartamento.addEventListener('change', () => {
+      const deptoSeleccionado = selectDepartamento.value;
+
+      // Vaciar y reiniciar el select de Asesor
+      selectAsesor.innerHTML = '<option value="" disabled selected>Seleccione un asesor</option>';
+
+      if (!deptoSeleccionado) {
+        selectAsesor.disabled = true;
+        return;
+      }
+
+      // Filtrar ÚNICAMENTE los docentes que pertenecen al departamento seleccionado
+      const docentesFiltrados = todosLosDocentes.filter((docente) => {
+        return String(docente.departamento || '').trim().toLowerCase() === String(deptoSeleccionado).trim().toLowerCase();
+      });
+
+      if (docentesFiltrados.length === 0) {
+        selectAsesor.innerHTML = '<option value="" disabled selected>No hay asesores registrados en este departamento</option>';
+        selectAsesor.disabled = true;
+      } else {
+        docentesFiltrados.forEach((docente) => {
+          const opcion = document.createElement('option');
+          // El value es el identificador único del docente (RFC o número de tarjeta)
+          opcion.value = docente.id;
+          // El texto visible es el nombre completo del docente
+          opcion.textContent = docente.nombre;
+          selectAsesor.appendChild(opcion);
+        });
         selectAsesor.disabled = false;
       }
     });
@@ -320,24 +363,51 @@
       formData.append('tipoTitulacion', tipoSelect.value);
       
       formData.append('idAsesor', document.getElementById('asesor').value);
-      formData.append('noControl', localStorage.getItem('tecnm_ultima_matricula')); 
       formData.append('tags', document.getElementById('palabraClave').value);
       
-      // Coautores / integrantes agregados (opcional)
-      // Recopilamos todas las matrículas agregadas en la lista (y si dejó algo escrito en el input)
-      const listaMatriculas = coautoresSeleccionados.map(c => c.noControl);
+      // ======================================================================
+      // GESTIÓN DE AUTORES Y COAUTORES: RECOPILACIÓN COMPLETA
+      // ======================================================================
+      // 1. Matrícula del autor principal (estudiante que tiene la sesión iniciada)
+      const miMatriculaRaw = localStorage.getItem('tecnm_ultima_matricula') || '';
+      const miMatriculaActual = miMatriculaRaw.split('@')[0].trim();
+
+      // 2. Construir la lista completa con los números de control de TODOS los autores
+      const todosLosAutores = [];
+      if (miMatriculaActual) {
+        todosLosAutores.push(miMatriculaActual);
+      }
+
+      // Agregar los coautores agregados en la lista visual
+      coautoresSeleccionados.forEach(c => {
+        const nc = String(c.noControl || '').trim();
+        if (nc && !todosLosAutores.includes(nc)) {
+          todosLosAutores.push(nc);
+        }
+      });
+
+      // Si el alumno dejó escrita una matrícula en el input pero no hizo clic en 'Agregar'
       const inputCoautor = document.getElementById('coautor');
-      const miMatriculaActual = localStorage.getItem('tecnm_ultima_matricula');
       if (inputCoautor && inputCoautor.value.trim() !== '') {
         const extra = inputCoautor.value.trim();
-        // Solo agregar si no es su propia matrícula ni está ya agregado
-        if (extra !== miMatriculaActual && !listaMatriculas.includes(extra)) {
-          listaMatriculas.push(extra);
+        if (extra !== miMatriculaActual && !todosLosAutores.includes(extra)) {
+          todosLosAutores.push(extra);
         }
       }
 
-      if (listaMatriculas.length > 0) {
-        formData.append('coautor', listaMatriculas.join(','));
+      // MUY IMPORTANTE: Incluir arreglo con los números de control de TODOS los autores (ej: ["24390184", "24399999"])
+      formData.append('autores', JSON.stringify(todosLosAutores));
+      
+      // Enviamos también como arreglo multipart para soporte estándar de formData
+      todosLosAutores.forEach(mat => {
+        formData.append('autores[]', mat);
+      });
+
+      // Campos adicionales para retrocompatibilidad total con el backend
+      formData.append('noControl', miMatriculaActual);
+      const soloCoautores = todosLosAutores.filter(m => m !== miMatriculaActual);
+      if (soloCoautores.length > 0) {
+        formData.append('coautor', soloCoautores.join(','));
       }
 
       formData.append('archivoPDF', selectorArchivo.files[0]);

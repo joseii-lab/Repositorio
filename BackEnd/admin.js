@@ -10,8 +10,8 @@ const fs = require('fs');
 // Si la configuraste en un archivo aparte (ej. db.js), impórtala aquí.
 // Si la tienes en login.js, puedes exportarla o volver a crearla aquí.
 // Por ahora, usaré la sintaxis estándar de mssql:
-const { sql, poolPromise } = require('./db'); // <-- ESTO ES LO ÚNICO QUE VA AQUÍ ARRIBA
-
+const { sql, poolPromise } = require('./db');
+const TecNMAuthService = require('./TecNMAuthService');
 
 async function registrarLog(pool, idUsuario, accion, idTrabajo, detalle) {
     await pool.request()
@@ -25,6 +25,98 @@ async function registrarLog(pool, idUsuario, accion, idTrabajo, detalle) {
         `);
 }
 
+/**
+ * ============================================================================
+ * LÓGICA DE RESOLUCIÓN DE AUTORES EN 3 PASOS:
+ * ============================================================================
+ * Resuelve el nombre completo del autor a partir de su número de control:
+ * 1. Buscar al autor por su número de control en la tabla local 'estudiantes'.
+ * 2. Si NO lo encuentra en la base de datos local, buscar en 'alumnos_cache.json'
+ *    usando TecNMAuthService.buscarEnCache().
+ * 3. Si tampoco está en el caché, buscar en la API en vivo
+ *    usando TecNMAuthService.buscarEnApiEnVivo().
+ * Fallback: Si no se encuentra en ninguna fuente, devuelve la matrícula.
+ * ============================================================================
+ * @param {string} noControl - Número de control del estudiante
+ * @param {string|null} nombreLocal - Nombre si ya fue obtenido de la BD local
+ * @param {Map<string, string>} [cacheSesion] - Caché en memoria para optimizar la consulta masiva
+ * @returns {Promise<string>} Nombre completo resuelto
+ */
+async function resolverNombreAutor(noControl, nombreLocal = null, cacheSesion = null) {
+    const matricula = String(noControl || '').trim();
+    if (!matricula || matricula.toUpperCase() === 'N/A') return 'Sin autor asignado';
+
+    // Evitar búsquedas duplicadas para la misma matrícula dentro de la misma petición
+    if (cacheSesion && cacheSesion.has(matricula)) {
+        return cacheSesion.get(matricula);
+    }
+
+    // -------------------------------------------------------------
+    // PASO 1: Buscar al autor por número de control en BD local
+    // -------------------------------------------------------------
+    if (nombreLocal && typeof nombreLocal === 'string' && nombreLocal.trim() !== '' && nombreLocal.trim() !== 'Sin autor asignado') {
+        const nombreLimpio = nombreLocal.trim();
+        if (cacheSesion) cacheSesion.set(matricula, nombreLimpio);
+        return nombreLimpio;
+    }
+
+    try {
+        const pool = await poolPromise;
+        const consultaLocal = await pool.request()
+            .input('noControl', sql.NVarChar(50), matricula)
+            .query(`
+                SELECT LTRIM(RTRIM(CONCAT(nombre, ' ', primerApellido, ' ', ISNULL(segundoApellido, '')))) AS nombreCompleto
+                FROM estudiantes
+                WHERE noControl = @noControl
+            `);
+
+        if (consultaLocal.recordset.length > 0) {
+            const nombreDb = (consultaLocal.recordset[0].nombreCompleto || '').trim();
+            if (nombreDb !== '') {
+                if (cacheSesion) cacheSesion.set(matricula, nombreDb);
+                return nombreDb;
+            }
+        }
+    } catch (errBd) {
+        console.warn(`[admin.js] Error al consultar estudiante ${matricula} en BD local:`, errBd.message);
+    }
+
+    // -------------------------------------------------------------
+    // PASO 2: Buscar en el archivo local 'alumnos_cache.json'
+    // -------------------------------------------------------------
+    try {
+        const alumnoCache = TecNMAuthService.buscarEnCache(matricula);
+        if (alumnoCache && alumnoCache.nombreCompleto && alumnoCache.nombreCompleto.trim() !== '') {
+            const nombreCache = alumnoCache.nombreCompleto.trim();
+            if (cacheSesion) cacheSesion.set(matricula, nombreCache);
+            return nombreCache;
+        }
+    } catch (errCache) {
+        console.warn(`[admin.js] Error al buscar estudiante ${matricula} en caché:`, errCache.message);
+    }
+
+    // -------------------------------------------------------------
+    // PASO 3: Buscar en la API externa en vivo del TecNM
+    // -------------------------------------------------------------
+    try {
+        const alumnoApi = await TecNMAuthService.buscarEnApiEnVivo(matricula);
+        if (alumnoApi && alumnoApi.nombreCompleto && alumnoApi.nombreCompleto.trim() !== '') {
+            const nombreApi = alumnoApi.nombreCompleto.trim();
+            if (cacheSesion) cacheSesion.set(matricula, nombreApi);
+            return nombreApi;
+        }
+    } catch (errApi) {
+        console.warn(`[admin.js] Error al buscar estudiante ${matricula} en API en vivo:`, errApi.message);
+    }
+
+    // -------------------------------------------------------------
+    // FALLBACK: Si no se encuentra en ninguna fuente, devolver matrícula
+    // -------------------------------------------------------------
+    const fallback = matricula;
+    if (cacheSesion) cacheSesion.set(matricula, fallback);
+    return fallback;
+}
+
 // ==========================================
 // 1. LEER: Obtener todos los trabajos (Para el Admin)
 // ==========================================
@@ -32,6 +124,8 @@ async function registrarLog(pool, idUsuario, accion, idTrabajo, detalle) {
 router.get('/trabajos', async (req, res) => {
     try {
         const pool = await poolPromise;
+
+        // Consulta de los trabajos de titulación con sus metadatos principales
         const resultado = await pool.request().query(`
             SELECT
                 t.idTrabajo,
@@ -41,17 +135,6 @@ router.get('/trabajos', async (req, res) => {
                 t.fechaCreacion,
                 t.numeroPaginas,
                 tt.nombreTipo AS tipoTitulacion,
-                ISNULL((
-                    SELECT STRING_AGG(LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))), ', ')
-                    FROM trabajoAlumnos ta
-                    INNER JOIN estudiantes e ON e.noControl = ta.noControl
-                    WHERE ta.idTrabajo = t.idTrabajo
-                ), N'Sin autor asignado') AS autores,
-                ISNULL((
-                    SELECT STRING_AGG(ta.noControl, ', ')
-                    FROM trabajoAlumnos ta
-                    WHERE ta.idTrabajo = t.idTrabajo
-                ), N'N/A') AS matriculas,
                 d.nombreDepartamento AS departamento,
                 LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))) AS asesor,
                 archivo.nombreArchivo,
@@ -75,10 +158,142 @@ router.get('/trabajos', async (req, res) => {
             ) archivo
             ORDER BY t.fechaCreacion DESC, t.idTrabajo DESC
         `);
-        res.json(resultado.recordset);
+
+        // Obtener los autores vinculados en 'trabajoAlumnos' (con LEFT JOIN a estudiantes)
+        const resultadoAlumnos = await pool.request().query(`
+            SELECT 
+                ta.idTrabajo,
+                ta.noControl,
+                LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))) AS nombreLocal
+            FROM trabajoAlumnos ta
+            LEFT JOIN estudiantes e ON e.noControl = ta.noControl
+        `);
+
+        // Agrupar los alumnos por idTrabajo
+        const mapaTrabajoAlumnos = new Map();
+        for (const fila of resultadoAlumnos.recordset) {
+            if (!mapaTrabajoAlumnos.has(fila.idTrabajo)) {
+                mapaTrabajoAlumnos.set(fila.idTrabajo, []);
+            }
+            mapaTrabajoAlumnos.get(fila.idTrabajo).push(fila);
+        }
+
+        const cacheSesion = new Map();
+        const trabajos = resultado.recordset;
+
+        // Resolver los nombres de los autores para cada trabajo aplicando la lógica de 3 pasos
+        for (const trabajo of trabajos) {
+            const listaAlumnos = mapaTrabajoAlumnos.get(trabajo.idTrabajo) || [];
+
+            if (listaAlumnos.length > 0) {
+                const nombresResueltos = [];
+                const matriculas = [];
+
+                for (const alumno of listaAlumnos) {
+                    matriculas.push(alumno.noControl);
+                    const nombre = await resolverNombreAutor(alumno.noControl, alumno.nombreLocal, cacheSesion);
+                    nombresResueltos.push(nombre);
+                }
+
+                const autoresTexto = nombresResueltos.join(', ') || 'Sin autor asignado';
+                trabajo.autores = autoresTexto;
+                trabajo.autor = autoresTexto; // Soporte para ambos nombres de campo
+                trabajo.matriculas = matriculas.join(', ') || 'N/A';
+            } else {
+                trabajo.autores = 'Sin autor asignado';
+                trabajo.autor = 'Sin autor asignado';
+                trabajo.matriculas = 'N/A';
+            }
+        }
+
+        res.json(trabajos);
     } catch (error) {
         console.error('Error al obtener trabajos:', error);
         res.status(500).json({ mensaje: 'Error interno del servidor al obtener trabajos.', error: error.message });
+    }
+});
+
+// ==========================================
+// 1.1 LEER: Obtener detalle de un trabajo específico
+// ==========================================
+// Ruta: GET /api/admin/trabajos/:id
+router.get('/trabajos/:id', async (req, res) => {
+    const idTrabajo = Number(req.params.id);
+    if (!Number.isInteger(idTrabajo) || idTrabajo <= 0) {
+        return res.status(400).json({ mensaje: 'ID de trabajo inválido.' });
+    }
+
+    try {
+        const pool = await poolPromise;
+        const resultado = await pool.request()
+            .input('idTrabajo', sql.Int, idTrabajo)
+            .query(`
+                SELECT
+                    t.idTrabajo,
+                    t.titulo,
+                    t.resumen,
+                    t.estadoPublicacion,
+                    t.fechaCreacion,
+                    t.numeroPaginas,
+                    tt.nombreTipo AS tipoTitulacion,
+                    d.nombreDepartamento AS departamento,
+                    LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))) AS asesor,
+                    archivo.nombreArchivo,
+                    archivo.rutaArchivo,
+                    (
+                        SELECT STRING_AGG(tg.nombre, ', ')
+                        FROM trabajoTags tt
+                        JOIN tags tg ON tt.idTag = tg.idTag
+                        WHERE tt.idTrabajo = t.idTrabajo
+                    ) AS tags
+                FROM trabajosTitulacion t
+                INNER JOIN tipoTitulacion tt ON tt.idTipoTitulacion = t.idTipoTitulacion
+                LEFT JOIN asesores a ON a.idAsesor = t.idAsesor
+                LEFT JOIN departamentos d ON d.idDepartamento = a.idDepartamento
+                OUTER APPLY (
+                    SELECT TOP 1 nombreArchivo, rutaArchivo
+                    FROM archivosDocumentales ad
+                    WHERE ad.idTrabajo = t.idTrabajo
+                    ORDER BY ad.fechaCarga DESC, ad.idArchivo DESC
+                ) archivo
+                WHERE t.idTrabajo = @idTrabajo
+            `);
+
+        if (resultado.recordset.length === 0) {
+            return res.status(404).json({ mensaje: 'Trabajo no encontrado.' });
+        }
+
+        const trabajo = resultado.recordset[0];
+
+        // Obtener los autores vinculados a este trabajo
+        const resultadoAlumnos = await pool.request()
+            .input('idTrabajo', sql.Int, idTrabajo)
+            .query(`
+                SELECT 
+                    ta.noControl,
+                    LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))) AS nombreLocal
+                FROM trabajoAlumnos ta
+                LEFT JOIN estudiantes e ON e.noControl = ta.noControl
+                WHERE ta.idTrabajo = @idTrabajo
+            `);
+
+        const nombres = [];
+        const matriculas = [];
+        for (const alumno of resultadoAlumnos.recordset) {
+            matriculas.push(alumno.noControl);
+            const nombre = await resolverNombreAutor(alumno.noControl, alumno.nombreLocal);
+            nombres.push(nombre);
+        }
+
+        const autoresTexto = nombres.join(', ') || 'Sin autor asignado';
+        trabajo.autores = autoresTexto;
+        trabajo.autor = autoresTexto;
+        trabajo.matriculas = matriculas.join(', ') || 'N/A';
+
+        res.json(trabajo);
+    } catch (error) {
+        console.error('Error al obtener detalle de trabajo:', error);
+        res.status(500).json({ mensaje: 'Error interno al obtener detalle del trabajo.', error: error.message });
     }
 });
 
@@ -186,7 +401,7 @@ router.put('/trabajos/:id/metadatos', async (req, res) => {
 // ==========================================
 
 // Ruta: GET /api/admin/trabajos-por-publicar
-// Devuelve los trabajos con estado 'En Revision' o 'Aprobado'
+// Devuelve los trabajos con estado 'En Revision' o 'Aprobado' con autores resueltos
 router.get('/trabajos-por-publicar', async (req, res) => {
     try {
         const pool = await poolPromise;
@@ -196,22 +411,55 @@ router.get('/trabajos-por-publicar', async (req, res) => {
                 t.titulo,
                 t.estadoPublicacion,
                 t.visibilidad,
-                t.fechaCreacion,
-                ISNULL(
-                    (
-                        SELECT STRING_AGG(LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))), ', ')
-                        FROM trabajoAlumnos ta
-                        INNER JOIN estudiantes e ON ta.noControl = e.noControl
-                        WHERE ta.idTrabajo = t.idTrabajo
-                    ),
-                    'Sin autor asignado'
-                ) AS autor
+                t.fechaCreacion
             FROM trabajosTitulacion t
             WHERE t.estadoPublicacion IN ('En Revision', 'En Revisión', 'Aprobado')
             ORDER BY t.fechaCreacion DESC
         `);
 
-        res.json(resultado.recordset);
+        // Obtener los autores vinculados a los trabajos por publicar (con LEFT JOIN a estudiantes)
+        const resultadoAlumnos = await pool.request().query(`
+            SELECT 
+                ta.idTrabajo,
+                ta.noControl,
+                LTRIM(RTRIM(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')))) AS nombreLocal
+            FROM trabajoAlumnos ta
+            LEFT JOIN estudiantes e ON e.noControl = ta.noControl
+        `);
+
+        const mapaTrabajoAlumnos = new Map();
+        for (const fila of resultadoAlumnos.recordset) {
+            if (!mapaTrabajoAlumnos.has(fila.idTrabajo)) {
+                mapaTrabajoAlumnos.set(fila.idTrabajo, []);
+            }
+            mapaTrabajoAlumnos.get(fila.idTrabajo).push(fila);
+        }
+
+        const cacheSesion = new Map();
+        const trabajos = resultado.recordset;
+
+        for (const trabajo of trabajos) {
+            const listaAlumnos = mapaTrabajoAlumnos.get(trabajo.idTrabajo) || [];
+            if (listaAlumnos.length > 0) {
+                const nombres = [];
+                const matriculas = [];
+                for (const al of listaAlumnos) {
+                    matriculas.push(al.noControl);
+                    const nombreResuelto = await resolverNombreAutor(al.noControl, al.nombreLocal, cacheSesion);
+                    nombres.push(nombreResuelto);
+                }
+                const autoresTexto = nombres.join(', ') || 'Sin autor asignado';
+                trabajo.autor = autoresTexto;
+                trabajo.autores = autoresTexto;
+                trabajo.matriculas = matriculas.join(', ') || 'N/A';
+            } else {
+                trabajo.autor = 'Sin autor asignado';
+                trabajo.autores = 'Sin autor asignado';
+                trabajo.matriculas = 'N/A';
+            }
+        }
+
+        res.json(trabajos);
     } catch (error) {
         console.error("Error al obtener trabajos por publicar:", error);
         res.status(500).json({ mensaje: "Error interno al obtener los trabajos pendientes de publicación", error: error.message });

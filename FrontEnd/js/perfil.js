@@ -83,6 +83,8 @@ function fechaMaxima() {
     }
   }
 
+  let datosPerfilActual = null;
+
   /**
    * Carga los datos del perfil desde el backend
    */
@@ -109,6 +111,7 @@ function fechaMaxima() {
       }
 
       const datos = await respuesta.json();
+      datosPerfilActual = datos;
 
       // 1. Nombre principal en la tarjeta izquierda (h2.user-display-name)
       const displayNombre = document.querySelector('.user-display-name');
@@ -272,7 +275,16 @@ function fechaMaxima() {
         const nuevaFechaNacimiento = inputFecha ? inputFecha.value : '';
         // [Marifer - Sprint 3] Verificación de edad antes de enviar al servidor.
         // Si la fecha es inválida o la persona tiene menos de EDAD_MINIMA años, avisa y no guarda.
-        if (tieneFecha && nuevaFechaNacimiento) {
+        // Validar si el usuario actual es Administrador (ACT-03)
+        const esAdmin = Boolean(
+          (datosPerfilActual && datosPerfilActual.codigoRol === 'ACT-03') ||
+          window.location.pathname.includes('/Administrador/')
+        );
+
+        // La fecha de nacimiento solo se puede editar si es Administrador; para el resto viene oficial de la API del TecNM
+        const puedeEditarFecha = esAdmin && tieneFecha;
+
+        if (puedeEditarFecha && nuevaFechaNacimiento) {
           const edad = calcularEdad(nuevaFechaNacimiento);
           if (edad === null || edad < EDAD_MINIMA) {
             alert(`Debes tener al menos ${EDAD_MINIMA} años para registrar tu fecha de nacimiento.`);
@@ -283,7 +295,7 @@ function fechaMaxima() {
         const payload = {};
         if (nuevoTelefono) payload.telefono = nuevoTelefono;
         if (tieneCorreo && nuevoCorreoPersonal) payload.correoPersonal = nuevoCorreoPersonal;
-        if (tieneFecha && nuevaFechaNacimiento) payload.fechaNacimiento = nuevaFechaNacimiento;
+        if (puedeEditarFecha && nuevaFechaNacimiento) payload.fechaNacimiento = nuevaFechaNacimiento;
 
         if (Object.keys(payload).length === 0) {
           alert('Por favor ingresa al menos un dato para actualizar.');
@@ -315,7 +327,7 @@ function fechaMaxima() {
           // Actualizar datos inmediatamente en la pantalla
           if (payload.telefono) asignarTexto('valTelefono', payload.telefono);
           if (payload.correoPersonal) asignarTexto('valCorreoPersonal', payload.correoPersonal);
-          if (payload.fechaNacimiento) asignarTexto('valFechaNacimiento', formatearFechaNacimiento(payload.fechaNacimiento));
+          if (puedeEditarFecha && payload.fechaNacimiento) asignarTexto('valFechaNacimiento', formatearFechaNacimiento(payload.fechaNacimiento));
 
           cerrar();
           alert('¡Datos de perfil actualizados exitosamente!');
@@ -332,9 +344,14 @@ function fechaMaxima() {
       });
     }
 
-    // Configurar visibilidad de campos según la vista actual
+    // Configurar visibilidad de campos según la vista actual y el rol del usuario
+    const esAdmin = Boolean(
+      (datosPerfilActual && datosPerfilActual.codigoRol === 'ACT-03') ||
+      window.location.pathname.includes('/Administrador/')
+    );
     const tieneCorreoPersonal = document.getElementById('valCorreoPersonal') !== null;
-    const tieneFechaNacimiento = document.getElementById('valFechaNacimiento') !== null;
+    // Solo el administrador puede editar fecha de nacimiento (para estudiantes viene de la API del TecNM)
+    const tieneFechaNacimiento = esAdmin && document.getElementById('valFechaNacimiento') !== null;
 
     const campoCorreo = document.getElementById('campoModalCorreoPersonal');
     if (campoCorreo) campoCorreo.style.display = tieneCorreoPersonal ? 'flex' : 'none';

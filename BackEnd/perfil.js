@@ -161,6 +161,23 @@ router.get('/mi-informacion', verificarToken, async (req, res) => {
                 perfilData.fechaNacimiento = est.fechaNacimiento || '';
                 perfilData.carrera = est.carrera || '';
                 perfilData.grupo = est.grupo || '';
+
+                // Si la sesión proviene de la API del TecNM, priorizar estrictamente los datos mapeados de la API
+                if (req.usuario && req.usuario.origen === 'API_TECNM') {
+                    // Carrera: si la API la trajo, usarla; si no, enviar string vacío o "N/A", pero nunca dato viejo incorrecto
+                    if (req.usuario.carrera && req.usuario.carrera !== 'N/A') {
+                        perfilData.carrera = req.usuario.carrera;
+                    } else if (!perfilData.carrera) {
+                        perfilData.carrera = 'N/A';
+                    }
+
+                    // Fecha de nacimiento: si la API la trajo, usarla; si no, enviar string vacío o "N/A"
+                    if (req.usuario.fechaNacimiento && req.usuario.fechaNacimiento !== 'N/A') {
+                        perfilData.fechaNacimiento = req.usuario.fechaNacimiento;
+                    } else if (!perfilData.fechaNacimiento) {
+                        perfilData.fechaNacimiento = 'N/A';
+                    }
+                }
             }
         } 
         // 3. Si el usuario es Docente (ACT-02) o Admin (ACT-03)
@@ -270,7 +287,9 @@ router.put('/actualizar', verificarToken, async (req, res) => {
 
             const noControl = consultaEst.recordset[0].noControl;
 
-            // Actualizar campos propios en estudiantes (correoPersonal, fechaNacimiento)
+            // Actualizar campos propios en estudiantes (correoPersonal)
+            // NOTA DE SEGURIDAD: La fecha de nacimiento oficial proviene de la API del TecNM,
+            // por lo que se ignora cualquier intento de modificación por parte del estudiante.
             const requestEst = pool.request().input('noControl', sql.NVarChar(20), noControl);
             let camposUpdate = [];
 
@@ -278,18 +297,6 @@ router.put('/actualizar', verificarToken, async (req, res) => {
                 camposUpdate.push('correoPersonal = @correoPersonal');
                 requestEst.input('correoPersonal', sql.NVarChar(150), correoPersonal ? correoPersonal.trim() : null);
             }
-
-            if (fechaNacimiento !== undefined && fechaNacimiento !== null && String(fechaNacimiento).trim() !== '') {
-                // [Marifer - Sprint 3] Verificación de edad en el servidor.
-                // Esta es la validación que realmente protege los datos: el frontend se puede saltar.
-                const edad = calcularEdad(String(fechaNacimiento).trim());
-                if (edad === null || edad < EDAD_MINIMA) {
-                    return res.status(400).json({ mensaje: `Debes tener al menos ${EDAD_MINIMA} años y la fecha de nacimiento debe ser válida.` });
-                    }
-                camposUpdate.push('fechaNacimiento = @fechaNacimiento');
-                requestEst.input('fechaNacimiento', sql.Date, new Date(fechaNacimiento));
-            }
-
 
             if (camposUpdate.length > 0) {
                 await requestEst.query(`
@@ -316,8 +323,7 @@ router.put('/actualizar', verificarToken, async (req, res) => {
                 mensaje: 'Perfil de estudiante actualizado exitosamente.',
                 datos: {
                     telefono: telefono ? String(telefono).trim() : undefined,
-                    correoPersonal: correoPersonal ? String(correoPersonal).trim() : undefined,
-                    fechaNacimiento: fechaNacimiento || undefined
+                    correoPersonal: correoPersonal ? String(correoPersonal).trim() : undefined
                 }
             });
         }

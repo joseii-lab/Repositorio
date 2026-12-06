@@ -37,20 +37,247 @@ async function registrarLog(pool, idUsuario, accion, tabla, idRegistro, detalle)
         `);
 }
 
-// LEER: consultar usuarios y sus datos de perfil.
+const fs = require('fs');
+const path = require('path');
+
+const RUTA_CACHE_ALUMNOS = path.resolve(__dirname, 'alumnos_cache.json');
+const RUTA_CACHE_DOCENTES = path.resolve(__dirname, 'docentes_cache.json');
+
+// Caché en memoria para evitar parsear JSON pesados en cada consulta
+let _alumnosApiMem = null;
+let _mtimeAlumnosApi = 0;
+let _docentesApiMem = null;
+let _mtimeDocentesApi = 0;
+
+function obtenerAlumnosDesdeCache() {
+    if (!fs.existsSync(RUTA_CACHE_ALUMNOS)) return [];
+    try {
+        const stats = fs.statSync(RUTA_CACHE_ALUMNOS);
+        if (_alumnosApiMem && _mtimeAlumnosApi === stats.mtimeMs) {
+            return _alumnosApiMem;
+        }
+        const data = JSON.parse(fs.readFileSync(RUTA_CACHE_ALUMNOS, 'utf-8'));
+        const lista = Array.isArray(data) ? data : (data.data || data.alumnos || []);
+        
+        // Mapear cada alumno al formato estándar
+        _alumnosApiMem = lista.map(a => {
+            const noControl = String(a.no_de_control || a.noControl || a.matricula || '').trim();
+            const apePat = a.apellido_paterno || a.primerApellido || '';
+            const apeMat = a.apellido_materno || a.segundoApellido || '';
+            const nom = a.nombre_alumno || a.nombre || '';
+            const nombreCompleto = [apePat, apeMat, nom].filter(Boolean).join(' ').trim() || noControl;
+            const correo = a.correo_electronico || a.correoInstitucional || `${noControl}@chetumal.tecnm.mx`;
+            
+            return {
+                idUsuario: `api_alumno_${noControl}`,
+                correoInstitucional: correo,
+                nombreCompleto: nombreCompleto,
+                noControl: noControl,
+                numeroEmpleado: null,
+                rolNombre: 'Estudiante',
+                estado: 'Activo',
+                fechaCreacion: a.fecha_nacimiento || 'Oficial API',
+                fechaCreacionOrden: null,
+                carrera: a.nombre_carrera || a.carrera || 'N/A',
+                departamento: null,
+                origen: 'API'
+            };
+        });
+        _mtimeAlumnosApi = stats.mtimeMs;
+        return _alumnosApiMem;
+    } catch (err) {
+        console.error('[Usuarios] Error al leer alumnos_cache.json:', err.message);
+        return [];
+    }
+}
+
+function obtenerDocentesDesdeCache() {
+    if (!fs.existsSync(RUTA_CACHE_DOCENTES)) return [];
+    try {
+        const stats = fs.statSync(RUTA_CACHE_DOCENTES);
+        if (_docentesApiMem && _mtimeDocentesApi === stats.mtimeMs) {
+            return _docentesApiMem;
+        }
+        const data = JSON.parse(fs.readFileSync(RUTA_CACHE_DOCENTES, 'utf-8'));
+        const lista = Array.isArray(data) ? data : (data.data || data.docentes || []);
+        
+        // Mapear cada docente al formato estándar
+        _docentesApiMem = lista.map(d => {
+            const rfc = String(d.rfc || '').trim();
+            const noTarjeta = String(d.no_tarjeta || '').trim();
+            const ape = d.apellidos_empleado || '';
+            const nom = d.nombre_empleado || '';
+            const nombreCompleto = [ape, nom].filter(Boolean).join(' ').trim() || rfc;
+            const correo = d.correo_electronico || (rfc ? `${rfc.toLowerCase()}@chetumal.tecnm.mx` : '');
+
+            return {
+                idUsuario: `api_docente_${rfc || noTarjeta}`,
+                correoInstitucional: correo,
+                nombreCompleto: nombreCompleto,
+                noControl: rfc || 'N/A',
+                numeroEmpleado: noTarjeta || null,
+                rolNombre: 'Docente',
+                estado: 'Activo',
+                fechaCreacion: 'Oficial API',
+                fechaCreacionOrden: null,
+                carrera: null,
+                departamento: d.descripcion_area || 'N/A',
+                origen: 'API'
+            };
+        });
+        _mtimeDocentesApi = stats.mtimeMs;
+        return _docentesApiMem;
+    } catch (err) {
+        console.error('[Usuarios] Error al leer docentes_cache.json:', err.message);
+        return [];
+    }
+}
+
+// LEER: consultar usuarios con búsqueda bajo demanda (Server-side Filtering)
+// Si no hay parámetro de búsqueda, solo devuelve los usuarios locales (pocos).
+// Si hay búsqueda, filtra en BD local + caché de la API y limita a MAX_RESULTADOS.
+const MAX_RESULTADOS = 50;
+const MAX_RESULTADOS_SIN_BUSQUEDA = 15;
+
 router.get('/', verificarAdmin, async (req, res) => {
     try {
+        const buscarTerm = String(req.query.buscar || '').toLowerCase().trim();
+        const rolTerm = String(req.query.rol || '').toLowerCase().trim();
+        const estadoTerm = String(req.query.estado || '').toLowerCase().trim();
+
         const pool = await poolPromise;
+
+        // 1. Siempre obtener usuarios locales de la BD (son pocos)
         const result = await pool.request().query(`
-            SELECT u.idUsuario, u.correoInstitucional, u.estado, r.nombre AS rolNombre 
+            SELECT 
+                u.idUsuario, 
+                u.correoInstitucional, 
+                u.estado, 
+                r.nombre AS rolNombre,
+                u.fechaCreacion,
+                LTRIM(RTRIM(COALESCE(
+                    NULLIF(CONCAT(e.nombre, ' ', e.primerApellido, ' ', ISNULL(e.segundoApellido, '')), '  '),
+                    NULLIF(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')), '  '),
+                    u.correoInstitucional
+                ))) AS nombreCompleto,
+                COALESCE(e.noControl, CAST(a.idAsesor AS NVARCHAR(50))) AS noControl,
+                CAST(a.idAsesor AS NVARCHAR(50)) AS numeroEmpleado,
+                c.nombreLargo AS carrera,
+                d.nombreDepartamento AS departamento
             FROM usuarios u
             INNER JOIN roles r ON r.idRol = u.idRol
             LEFT JOIN estudiantes e ON e.idUsuario = u.idUsuario
+            LEFT JOIN carreras c ON c.idCarrera = e.idCarrera
             LEFT JOIN asesores a ON a.idUsuario = u.idUsuario
             LEFT JOIN departamentos d ON d.idDepartamento = a.idDepartamento
             ORDER BY u.fechaCreacion DESC, u.idUsuario DESC
         `);
-        res.json(result.recordset);
+
+        // Mapear usuarios locales con origen: 'Local'
+        let usuariosLocales = result.recordset.map(u => ({
+            idUsuario: u.idUsuario,
+            correoInstitucional: u.correoInstitucional,
+            nombreCompleto: u.nombreCompleto || u.correoInstitucional.split('@')[0],
+            noControl: u.noControl || null,
+            numeroEmpleado: u.numeroEmpleado || null,
+            rolNombre: u.rolNombre,
+            estado: u.estado || 'Activo',
+            fechaCreacion: u.fechaCreacion ? new Date(u.fechaCreacion).toISOString().split('T')[0] : 'No disponible',
+            fechaCreacionOrden: u.fechaCreacion,
+            carrera: u.carrera || null,
+            departamento: u.departamento || null,
+            origen: 'Local'
+        }));
+
+        // Aplicar filtros a locales
+        if (buscarTerm) {
+            usuariosLocales = usuariosLocales.filter(u =>
+                (u.nombreCompleto || '').toLowerCase().includes(buscarTerm) ||
+                (u.correoInstitucional || '').toLowerCase().includes(buscarTerm) ||
+                (u.noControl || '').toLowerCase().includes(buscarTerm) ||
+                (u.numeroEmpleado || '').toLowerCase().includes(buscarTerm)
+            );
+        }
+        if (rolTerm && rolTerm !== 'todos') {
+            usuariosLocales = usuariosLocales.filter(u =>
+                (u.rolNombre || '').toLowerCase().includes(rolTerm)
+            );
+        }
+        if (estadoTerm && estadoTerm !== 'todos') {
+            usuariosLocales = usuariosLocales.filter(u =>
+                (u.estado || '').toLowerCase() === estadoTerm
+            );
+        }
+
+        // 2. Determinar si debemos incluir resultados de la API
+        //    - Sin búsqueda y sin filtro de rol: NO incluir API (carga inicial rápida)
+        //    - Con búsqueda (mín 2 caracteres): incluir API filtrada, límite MAX_RESULTADOS
+        //    - Con filtro de rol pero sin búsqueda: incluir API filtrada, límite MAX_RESULTADOS_SIN_BUSQUEDA
+        const hayBusqueda = buscarTerm.length >= 2;
+        const hayFiltroRolApi = rolTerm && rolTerm !== 'todos' && (rolTerm.includes('estudiante') || rolTerm.includes('docente'));
+        const incluirApi = hayBusqueda || hayFiltroRolApi;
+
+        let resultadosApi = [];
+
+        if (incluirApi) {
+            // Set de correos/matrículas locales para evitar duplicados
+            const correosLocales = new Set(usuariosLocales.map(u => String(u.correoInstitucional || '').toLowerCase().trim()));
+            const matriculasLocales = new Set(usuariosLocales.map(u => String(u.noControl || '').toLowerCase().trim()).filter(Boolean));
+
+            // Función auxiliar para verificar si un registro coincide con la búsqueda
+            const coincideBusqueda = (registro) => {
+                if (!hayBusqueda) return true; // Sin búsqueda, todos pasan (se limita después)
+                return (
+                    (registro.nombreCompleto || '').toLowerCase().includes(buscarTerm) ||
+                    (registro.correoInstitucional || '').toLowerCase().includes(buscarTerm) ||
+                    (registro.noControl || '').toLowerCase().includes(buscarTerm) ||
+                    (registro.numeroEmpleado || '').toLowerCase().includes(buscarTerm)
+                );
+            };
+
+            // Función auxiliar para verificar duplicados
+            const esDuplicado = (registro) => {
+                return correosLocales.has(String(registro.correoInstitucional || '').toLowerCase().trim()) ||
+                       matriculasLocales.has(String(registro.noControl || '').toLowerCase().trim());
+            };
+
+            const limite = hayBusqueda ? MAX_RESULTADOS : MAX_RESULTADOS_SIN_BUSQUEDA;
+
+            // Incluir docentes si el filtro de rol lo permite
+            if (!rolTerm || rolTerm === 'todos' || rolTerm.includes('docente')) {
+                const docentesApi = obtenerDocentesDesdeCache();
+                for (const d of docentesApi) {
+                    if (resultadosApi.length >= limite) break;
+                    if (!esDuplicado(d) && coincideBusqueda(d)) {
+                        resultadosApi.push(d);
+                    }
+                }
+            }
+
+            // Incluir alumnos si el filtro de rol lo permite
+            if (!rolTerm || rolTerm === 'todos' || rolTerm.includes('estudiante')) {
+                const alumnosApi = obtenerAlumnosDesdeCache();
+                for (const a of alumnosApi) {
+                    if (resultadosApi.length >= limite) break;
+                    if (!esDuplicado(a) && coincideBusqueda(a)) {
+                        resultadosApi.push(a);
+                    }
+                }
+            }
+        }
+
+        // 3. Combinar: locales primero, luego API
+        const listaCombinada = [...usuariosLocales, ...resultadosApi];
+
+        // Enviar respuesta con metadatos útiles para el frontend
+        res.json({
+            usuarios: listaCombinada.slice(0, MAX_RESULTADOS),
+            totalMostrados: Math.min(listaCombinada.length, MAX_RESULTADOS),
+            totalLocales: usuariosLocales.length,
+            totalApi: resultadosApi.length,
+            hayMasResultados: listaCombinada.length > MAX_RESULTADOS,
+            busquedaActiva: hayBusqueda
+        });
     } catch (error) {
         console.error('Error al obtener usuarios:', error);
         res.status(500).json({ mensaje: 'Error al obtener usuarios.', error: error.message });
@@ -221,7 +448,14 @@ router.post('/', verificarAdmin, async (req, res) => {
 // 3. ACTUALIZAR: Editar estado o rol
 // ==========================================
 router.put('/:id', verificarAdmin, async (req, res) => {
-    const idUsuario = Number(req.params.id);
+    const rawId = String(req.params.id || '');
+
+    // VALIDACIÓN DE SEGURIDAD: Los usuarios de la API son de solo lectura
+    if (rawId.startsWith('api_') || req.body.origen === 'API') {
+        return res.status(403).json({ mensaje: 'Los usuarios de la API son de solo lectura.' });
+    }
+
+    const idUsuario = Number(rawId);
     const { estado, password } = req.body;
     if (!Number.isInteger(idUsuario) || idUsuario <= 0) return res.status(400).json({ mensaje: 'ID de usuario inválido.' });
     const estadosValidos = ['Activo', 'Inactivo', 'Suspendido'];
@@ -235,6 +469,28 @@ router.put('/:id', verificarAdmin, async (req, res) => {
 
     try {
         const pool = await poolPromise;
+
+        // Verificar si la cuenta corresponde a un alumno o docente sincronizado desde la API
+        const checkCuenta = await pool.request()
+            .input('id', sql.Int, idUsuario)
+            .query('SELECT correoInstitucional FROM usuarios WHERE idUsuario = @id');
+        
+        if (checkCuenta.recordset.length > 0) {
+            const correoU = String(checkCuenta.recordset[0].correoInstitucional || '').toLowerCase().trim();
+            const matriculaU = correoU.split('@')[0];
+            const esDeApi = obtenerAlumnosDesdeCache().some(a => 
+                String(a.correoInstitucional).toLowerCase().trim() === correoU || 
+                String(a.noControl).toLowerCase().trim() === matriculaU
+            ) || obtenerDocentesDesdeCache().some(d => 
+                String(d.correoInstitucional).toLowerCase().trim() === correoU || 
+                String(d.noControl).toLowerCase().trim() === matriculaU
+            );
+
+            if (esDeApi && req.body.forzarLocal !== true) {
+                return res.status(403).json({ mensaje: 'Los usuarios de la API son de solo lectura.' });
+            }
+        }
+
         const request = pool.request().input('id', sql.Int, idUsuario);
         const campos = [];
         if (estado !== undefined) {
@@ -257,7 +513,14 @@ router.put('/:id', verificarAdmin, async (req, res) => {
 
 // ELIMINAR: elimina el usuario y sus dependencias de forma transaccional.
 router.delete('/:id', verificarAdmin, async (req, res) => {
-    const idUsuario = Number(req.params.id);
+    const rawId = String(req.params.id || '');
+
+    // VALIDACIÓN DE SEGURIDAD: Los usuarios de la API son de solo lectura
+    if (rawId.startsWith('api_')) {
+        return res.status(403).json({ mensaje: 'Los usuarios de la API son de solo lectura.' });
+    }
+
+    const idUsuario = Number(rawId);
     if (!Number.isInteger(idUsuario) || idUsuario <= 0) return res.status(400).json({ mensaje: 'ID de usuario inválido.' });
 
     let transaction;
@@ -268,6 +531,22 @@ router.delete('/:id', verificarAdmin, async (req, res) => {
             .query('SELECT correoInstitucional FROM usuarios WHERE idUsuario = @id');
         if (!consulta.recordset.length) return res.status(404).json({ mensaje: 'Usuario no encontrado.' });
         const correo = consulta.recordset[0].correoInstitucional;
+
+        // Verificar si la cuenta corresponde a un usuario de la API
+        const correoU = String(correo || '').toLowerCase().trim();
+        const matriculaU = correoU.split('@')[0];
+        const esDeApi = obtenerAlumnosDesdeCache().some(a => 
+            String(a.correoInstitucional).toLowerCase().trim() === correoU || 
+            String(a.noControl).toLowerCase().trim() === matriculaU
+        ) || obtenerDocentesDesdeCache().some(d => 
+            String(d.correoInstitucional).toLowerCase().trim() === correoU || 
+            String(d.noControl).toLowerCase().trim() === matriculaU
+        );
+
+        if (esDeApi) {
+            return res.status(403).json({ mensaje: 'Los usuarios de la API son de solo lectura.' });
+        }
+
         if (idUsuario === Number(req.usuario.idUsuario)) {
             return res.status(400).json({ mensaje: 'No puedes eliminar la cuenta con la que tienes iniciada la sesión.' });
         }

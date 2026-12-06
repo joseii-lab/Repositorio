@@ -140,6 +140,52 @@ html, body {
 }
 
 /* ============================================================
+   SELECTOR DE ROLES (ESTUDIANTE / DOCENTE / ADMINISTRADOR)
+   ============================================================ */
+.role-selector-container {
+  display: flex;
+  background-color: #f1f5f9;
+  border-radius: 9999px;
+  padding: 4px;
+  margin-bottom: 1.6rem;
+  gap: 4px;
+  border: 1px solid #e2e8f0;
+}
+
+.role-tab {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.5rem 0.4rem;
+  background: transparent;
+  border: none;
+  border-radius: 9999px;
+  color: #64748b;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.role-tab .tab-icon {
+  font-size: 1.05rem;
+}
+
+.role-tab:hover:not(.active) {
+  color: #1e293b;
+  background-color: rgba(255, 255, 255, 0.6);
+}
+
+.role-tab.active {
+  background-color: #16365c;
+  color: var(--color-white);
+  box-shadow: 0 2px 6px rgba(22, 54, 92, 0.25);
+}
+
+/* ============================================================
    CAMPOS DEL FORMULARIO Y BOTONES
    ============================================================ */
 .form-group {
