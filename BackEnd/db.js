@@ -13,15 +13,12 @@ if (!Promise.withResolvers) {
 require('dotenv').config();
 const sql = require('mssql');
 
-// Configuración de la base de datos protegida mediante variables de entorno (.env)
-const dbPassword = process.env.DB_PASSWORD;
-
 const dbConfig = {
     server: process.env.DB_SERVER || '127.0.0.1',
     port: parseInt(process.env.DB_PORT, 10) || 1433,
     database: process.env.DB_NAME || 'Repositorio',
     user: process.env.DB_USER || 'sa',
-    password: dbPassword,
+    password: process.env.DB_PASSWORD,
     options: { encrypt: false, trustServerCertificate: true }
 };
 
@@ -31,8 +28,6 @@ const poolPromise = new sql.ConnectionPool(dbConfig)
         console.log('Conectado a SQL Server exitosamente');
         return pool;
     })
-    .catch(err => {
-        console.error('Error de conexión a la BD:', err);
-    });
+    .catch(err => console.log('Error de conexión a la BD:', err));
 
 module.exports = { sql, poolPromise };

@@ -142,7 +142,7 @@
           </div>
 
           <div class="filter-item">
-            <label class="filter-label">Área</label>
+            <label class="filter-label">Area</label>
             <div class="filter-select-pill">
               <select>
                 <option value="todos">Todos</option>
@@ -163,17 +163,96 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Título</th>
+              <th>Titulo</th>
               <th>Tipo de trabajo</th>
               <th>Autor</th>
-              <th>Área</th>
+              <th>Area</th>
               <th class="th-center">Fecha de carga</th>
-              <th class="th-center">Núm. Páginas</th>
+              <th class="th-center">Num.Paginas</th>
               <th class="th-center">Acciones</th>
             </tr>
           </thead>
-          <tbody id="tablaTrabajosAdmin">
-            <tr><td colspan="7" style="text-align:center;">Cargando trabajos registrados...</td></tr>
+          <tbody>
+            <!-- Fila 1 -->
+            <tr data-titulo="Sistema Web de Gestión de Inventarios y Almacén"
+                data-tipo="Tesis Profesional"
+                data-autor="Juan Pérez Gómez"
+                data-matricula="20390142"
+                data-fecha="14-05-2024"
+                data-depto="Sistemas y Computación"
+                data-asesor="Dr. Carlos Mendoza"
+                data-descripcion="El presente proyecto aborda el diseño, desarrollo e implementación de una plataforma web integral para el control de inventarios, optimización de entradas y salidas de materiales y generación automatizada de reportes estadísticos para el Instituto Tecnológico de Chetumal.">
+              <td>(Titulo de trabajo)</td>
+              <td>(Tipo de trabajo)</td>
+              <td>(Nombre del autor)</td>
+              <td>(Nombre del area)</td>
+              <td class="text-center">##-##-####</td>
+              <td class="text-center">## Paginas</td>
+              <td class="text-center">
+                <div class="actions-group">
+                  <button class="action-btn btn-view" title="Ver detalles">
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                  <button class="action-btn" title="Descargar documento">
+                    <span class="material-symbols-outlined">download</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Fila 2 -->
+            <tr data-titulo="Plataforma de Repositorio Digital Institucional"
+                data-tipo="Residencia Profesional"
+                data-autor="María López Canul"
+                data-matricula="19390218"
+                data-fecha="02-11-2023"
+                data-depto="Ciencias Básicas"
+                data-asesor="M.C. Laura Morales"
+                data-descripcion="Centralización, indexación y consulta ágil de los proyectos de titulación y residencias profesionales generados por la comunidad estudiantil.">
+              <td>(Titulo de trabajo)</td>
+              <td>(Tipo de trabajo)</td>
+              <td>(Nombre del autor)</td>
+              <td>(Nombre del area)</td>
+              <td class="text-center">##-##-####</td>
+              <td class="text-center">## Paginas</td>
+              <td class="text-center">
+                <div class="actions-group">
+                  <button class="action-btn btn-view" title="Ver detalles">
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                  <button class="action-btn" title="Descargar documento">
+                    <span class="material-symbols-outlined">download</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
+
+            <!-- Fila 3 -->
+            <tr data-titulo="Clasificación Automática con Redes Neuronales"
+                data-tipo="Informe Técnico"
+                data-autor="Roberto Pech Ek"
+                data-matricula="21390455"
+                data-fecha="20-08-2024"
+                data-depto="Sistemas y Computación"
+                data-asesor="Ing. Manuel Ríos"
+                data-descripcion="Entrenamiento de redes neuronales convolucionales para el procesamiento y categorización automática de memorias y tesis profesionales.">
+              <td>(Titulo de trabajo)</td>
+              <td>(Tipo de trabajo)</td>
+              <td>(Nombre del autor)</td>
+              <td>(Nombre del area)</td>
+              <td class="text-center">##-##-####</td>
+              <td class="text-center">## Paginas</td>
+              <td class="text-center">
+                <div class="actions-group">
+                  <button class="action-btn btn-view" title="Ver detalles">
+                    <span class="material-symbols-outlined">visibility</span>
+                  </button>
+                  <button class="action-btn" title="Descargar documento">
+                    <span class="material-symbols-outlined">download</span>
+                  </button>
+                </div>
+              </td>
+            </tr>
           </tbody>
         </table>
       </section>
@@ -199,11 +278,11 @@
           <span class="field-val" id="detailAutor"></span>
         </div>
         <div class="meta-field">
-          <span class="field-label">Matrícula:</span>
+          <span class="field-label">Matricula:</span>
           <span class="field-val" id="detailMatricula"></span>
         </div>
         <div class="meta-field">
-          <span class="field-label">Tipo de trabajo:</span>
+          <span class="field-label">Tipo de tarbajo:</span>
           <span class="field-val" id="detailTipo"></span>
         </div>
         <div class="meta-field">
@@ -218,15 +297,11 @@
           <span class="field-label">Asesor:</span>
           <span class="field-val" id="detailAsesor"></span>
         </div>
-        <div class="meta-field">
-          <span class="field-label">Estado:</span>
-          <span class="field-val" id="detailEstado" style="font-weight: 700;"></span>
-        </div>
 
         <hr class="detail-divider">
 
         <!-- Sección Descripción Amplia -->
-        <h5 class="section-subtitle">Descripción</h5>
+        <h5 class="section-subtitle">Descripcion</h5>
         <div class="description-area" id="detailDescripcion">
           Selecciona un trabajo de titulación de la tabla para consultar su información completa.
         </div>
@@ -235,36 +310,16 @@
 
         <!-- Sección Tags -->
         <h5 class="section-subtitle">Tags</h5>
-        <div class="tags-pill-container" id="detailTagsContainer">
-          <span class="tag-pill">Sin etiquetas</span>
+        <div class="tags-pill-container">
+          <span class="tag-pill">Tag</span>
+          <span class="tag-pill">Tag</span>
+          <span class="tag-pill">Tag</span>
         </div>
 
-        <!-- Acciones de lectura y descarga del documento antes de publicar -->
-        <div class="document-preview-actions" style="margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.65rem;">
-          <button type="button" id="btnLeerDocumentoAdmin" style="flex: 1; min-width: 130px; background-color: #0c63ce; color: #ffffff; border: none; border-radius: 8px; padding: 0.6rem 0.9rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; transition: background-color 0.15s;">
-            <span class="material-symbols-outlined" style="font-size: 20px;">menu_book</span>
-            <span>Leer Documento</span>
-          </button>
-          <button type="button" id="btnDescargarDocumentoAdmin" style="background-color: #f1f5f9; color: #16365c; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.6rem 0.9rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;">
-            <span class="material-symbols-outlined" style="font-size: 20px;">download</span>
-            <span>Descargar</span>
-          </button>
-          <button type="button" id="btnDarBajaTrabajoAdmin" style="background-color: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; border-radius: 8px; padding: 0.6rem 0.9rem; font-size: 0.88rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; transition: all 0.2s;">
-            <span class="material-symbols-outlined" style="font-size: 20px;">archive</span>
-            <span>Dar de baja</span>
-          </button>
-        </div>
-
-        <hr class="detail-divider">
-
-        <!-- Botones de Administrador: Cancelar, Editar y Publicar -->
-        <div class="admin-detail-actions" style="display: flex; flex-wrap: wrap; gap: 0.65rem; justify-content: flex-end; margin-top: 1rem;">
-          <button type="button" class="btn-detail-cancel" id="btnCancelDetail">Cerrar</button>
+        <!-- Botones de Administrador: Cancelar y Editar -->
+        <div class="admin-detail-actions">
+          <button type="button" class="btn-detail-cancel" id="btnCancelDetail">Cancelar</button>
           <button type="button" class="btn-detail-edit" id="btnEditDetail">Editar</button>
-          <button type="button" class="btn-detail-publish" id="btnPublicarTrabajo" style="background-color: #0c63ce; color: #ffffff; border: 1.5px solid #0c63ce; font-family: inherit; font-size: 0.9rem; font-weight: 700; padding: 0.45rem 1.6rem; border-radius: 30px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 2px 5px rgba(12, 99, 206, 0.25); transition: all 0.15s ease;">
-            <span class="material-symbols-outlined" style="font-size: 18px;">publish</span>
-            <span>Publicar</span>
-          </button>
         </div>
 
       </div>
@@ -275,7 +330,6 @@
   <!-- ================= CONTROLADORES MODULARES DE JAVASCRIPT ================= -->
   <script src="../js/session-manager.js"></script>
   <script src="../js/table-detail.js"></script>
-  <script src="../js/trabajos-admin.js"></script>
   
 
 </body>
