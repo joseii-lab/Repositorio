@@ -148,14 +148,7 @@ router.get('/mis-trabajos', verificarDocente, async (req, res) => {
                     ISNULL(r.estadoRevision, 'Pendiente') AS estadoRevision,
                     r.observaciones AS ultimasObservaciones,
                     r.fechaRevision,
-                    d.nombreDepartamento AS departamento,
-                    -- Tags asociados al proyecto
-                    (
-                        SELECT STRING_AGG(tg.nombre, ', ')
-                        FROM trabajoTags tt
-                        JOIN tags tg ON tt.idTag = tg.idTag
-                        WHERE tt.idTrabajo = t.idTrabajo
-                    ) AS tags
+                    d.nombreDepartamento AS departamento
                 FROM trabajosTitulacion t
                 JOIN tipoTitulacion tt ON tt.idTipoTitulacion = t.idTipoTitulacion
                 JOIN asesores a ON a.idAsesor = t.idAsesor
@@ -237,10 +230,7 @@ router.post('/evaluar-trabajo', verificarDocente, async (req, res) => {
         'pendiente': 'Pendiente',
         'aprobado': 'Aprobado',
         'requiere cambios': 'Requiere Cambios',
-        'rechazado': 'Rechazado',
-        // Normalización para la opción 'En revision' enviada desde el select de RevisionesDocente.html
-        'en revision': 'Pendiente',
-        'en revisión': 'Pendiente'
+        'rechazado': 'Rechazado'
     };
 
     const estadoNormalizado = mapaEstadosPermitidos[estadoRevision.trim().toLowerCase()];
@@ -301,9 +291,8 @@ router.post('/evaluar-trabajo', verificarDocente, async (req, res) => {
         const idRevisionGenerada = resultadoRevision.recordset[0].idRevision;
 
         // 6. Sincronizar el estado en la tabla 'trabajosTitulacion'
-        // NOTA: Se usa 'En Revision' sin acento para cumplir con la restricción ckTrabajoEstado de la base de datos
-        // Si el docente aprueba o rechaza, se actualiza el estado para que el alumno lo visualice de inmediato
-        let nuevoEstadoPublicacion = 'En Revision';
+        // Si el estado de la revisión es 'Aprobado', el estadoPublicacion del trabajo debe cambiar a 'Aprobado'
+        let nuevoEstadoPublicacion = 'En Revisión';
         if (estadoNormalizado === 'Aprobado') {
             nuevoEstadoPublicacion = 'Aprobado';
         } else if (estadoNormalizado === 'Rechazado') {

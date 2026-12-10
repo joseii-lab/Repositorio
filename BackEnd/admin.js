@@ -515,5 +515,120 @@ router.put('/dar-baja-trabajo/:id', async (req, res) => {
     }
 });
 
+// ==========================================
+// 6. USUARIOS: Obtener usuarios locales y de la API (Búsqueda bajo demanda)
+// ==========================================
+// Ruta: GET /api/admin/usuarios
+router.get('/usuarios', async (req, res) => {
+    try {
+        const pool = await poolPromise;
+        const { buscar = '', rol = '' } = req.query;
+        let usuariosFinales = [];
+
+        // 1. Buscar en la Base de Datos Local (Estudiantes y Admin/Personal)
+        // Nota: Asegúrate de que los nombres de las columnas (nombre, correo, etc.) coincidan con tu tabla real.
+        let queryLocal = `
+            SELECT 
+                noControl AS matricula,
+                LTRIM(RTRIM(CONCAT(nombre, ' ', primerApellido, ' ', ISNULL(segundoApellido, '')))) AS nombre,
+                correoInstitucional AS correo,
+                'Estudiante' AS rol,
+                'Activo' AS estado,
+                'Local' AS origen
+            FROM estudiantes
+        `;
+        
+        // Si hay búsqueda, filtramos en SQL
+        if (buscar) {
+            queryLocal += ` WHERE noControl LIKE @buscar OR nombre LIKE @buscar OR correoInstitucional LIKE @buscar`;
+        }
+
+        const requestLocal = pool.request();
+        if (buscar) requestLocal.input('buscar', sql.NVarChar(100), `%${buscar}%`);
+        
+        const resultadoLocal = await requestLocal.query(queryLocal);
+        usuariosFinales = resultadoLocal.recordset;
+
+        // 2. Si hay búsqueda o se piden docentes, buscar en el Caché de la API
+        if (buscar || rol === 'Docente') {
+            // Leer alumnos del caché
+            if (rol === '' || rol === 'Estudiante' || rol === 'Todos') {
+                const cachePath = path.join(__dirname, 'alumnos_cache.json');
+                if (fs.existsSync(cachePath)) {
+                    const alumnosCache = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+                    const alumnosFiltrados = alumnosCache.filter(a => {
+                        const nombre = String(a.nombre_completo || a.nombre || '').toLowerCase();
+                        const matricula = String(a.no_de_control || a.matricula || '').toLowerCase();
+                        const correo = String(a.correo_institucional || '').toLowerCase();
+                        const termino = buscar.toLowerCase();
+                        return nombre.includes(termino) || matricula.includes(termino) || correo.includes(termino);
+                    }).slice(0, 50); // Límite de 50 para no trabar
+
+                    const alumnosMapeados = alumnosFiltrados.map(a => ({
+                        matricula: a.no_de_control || a.matricula,
+                        nombre: a.nombre_completo || a.nombre,
+                        correo: a.correo_institucional || 'N/A',
+                        rol: 'Estudiante',
+                        estado: 'Activo',
+                        origen: 'API'
+                    }));
+                    usuariosFinales = [...usuariosFinales, ...alumnosMapeados];
+                }
+            }
+
+            // Leer docentes del caché
+            if (rol === '' || rol === 'Docente' || rol === 'Todos') {
+                const cacheDocPath = path.join(__dirname, 'docentes_cache.json');
+                if (fs.existsSync(cacheDocPath)) {
+                    const docentesCache = JSON.parse(fs.readFileSync(cacheDocPath, 'utf8'));
+                    const docentesFiltrados = docentesCache.filter(d => {
+                        const nombre = String(d.nombre_empleado || d.nombre || '').toLowerCase();
+                        const rfc = String(d.rfc || d.no_tarjeta || '').toLowerCase();
+                        const termino = buscar.toLowerCase();
+                        return nombre.includes(termino) || rfc.includes(termino);
+                    }).slice(0, 50);
+
+                    const docentesMapeados = docentesFiltrados.map(d => ({
+                        matricula: d.rfc || d.no_tarjeta,
+                        nombre: d.nombre_empleado || d.nombre,
+                        correo: 'N/A', // Los docentes en la API no suelen traer correo
+                        rol: 'Docente',
+                        estado: 'Activo',
+                        origen: 'API'
+                    }));
+                    usuariosFinales = [...usuariosFinales, ...docentesMapeados];
+                }
+            }
+        }
+
+        res.json({ data: usuariosFinales });
+
+    } catch (error) {
+        console.error('Error al obtener usuarios:', error);
+        res.status(500).json({ mensaje: 'Error interno al obtener usuarios', error: error.message });
+    }
+});
+
+// ==========================================
+// 7. BLOQUEAR EDICIÓN/BORRADO DE USUARIOS DE LA API
+// ==========================================
+// Ruta: PUT /api/admin/usuarios/:id
+router.put('/usuarios/:matricula', async (req, res) => {
+    const { matricula } = req.params;
+    // Aquí deberías validar si la matrícula está en el caché (si es origen API)
+    // Si es de la API, retornas un error 403.
+    
+    // Ejemplo de validación:
+    /*
+    const esDeApi = verificarSiEstaEnCache(matricula);
+    if (esDeApi) {
+        return res.status(403).json({ mensaje: 'Los usuarios de la API son de solo lectura y no se pueden editar.' });
+    }
+    */
+    
+    // ... tu lógica de actualización local aquí ...
+    res.json({ mensaje: 'Usuario local actualizado' });
+});
+
 // Exportamos el router para usarlo en tu archivo principal (index.js o login.js)
 module.exports = router;

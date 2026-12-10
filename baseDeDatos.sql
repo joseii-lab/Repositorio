@@ -23,7 +23,7 @@ USE Repositorio;
 GO
 
 --------------------------------------------------------------------------------
--- 1. TABLAS DE CAT�LOGOS E INDEPENDIENTES (Se crean e insertan primero)
+-- 1. TABLAS DE CATÁLOGOS E INDEPENDIENTES (Se crean e insertan primero)
 --------------------------------------------------------------------------------
 
 CREATE TABLE roles (
@@ -58,16 +58,18 @@ GO
 
 INSERT INTO usuarios (correoInstitucional, contrasenaHash, idRol, estado, fechaCreacion) 
 VALUES
-    (N'admin.repo@chetumal.tecnm.mx', N'8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 3, N'Activo', '2026-10-09');
+    (N'admin.repo@chetumal.tecnm.mx', N'8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 3, N'Activo', '2026-10-09'),
+    (N'a21390888@chetumal.tecnm.mx', N'8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 1, N'Activo', '2026-10-09');
+
 GO
 
 CREATE TABLE nivelAcademico (
     idNivel       INT IDENTITY(1,1) PRIMARY KEY,
-    descripcion   NVARCHAR(60) NOT NULL UNIQUE       -- Licenciatura, Maestr�a, Doctorado, Especialidad
+    descripcion   NVARCHAR(60) NOT NULL UNIQUE       -- Licenciatura, Maestría, Doctorado, Especialidad
 );
 GO
 
--- Insertamos TODOS los niveles acad�micos de una vez aqu�
+-- Insertamos TODOS los niveles académicos de una vez aquí
 INSERT INTO nivelAcademico (descripcion) 
 VALUES 
     (N'Especialidad'),
@@ -82,7 +84,7 @@ CREATE TABLE tipoTitulacion (
 );
 GO
 
--- Insertamos TODOS los tipos de titulaci�n de una vez aqu�
+-- Insertamos TODOS los tipos de titulación de una vez aquí
 INSERT INTO tipoTitulacion (nombreTipo) 
 VALUES 
     (N'Examen CENEVAL (EGEL)'),
@@ -239,9 +241,12 @@ CREATE TABLE estudiantes (
     CONSTRAINT fkEstudianteGrupo   FOREIGN KEY (idGrupo)   REFERENCES grupos (idGrupo)
 );
 GO
-
+INSERT INTO estudiantes (noControl, idUsuario, nombre, primerApellido, segundoApellido, correoInstitucional, correoPersonal, fechaNacimiento, idCarrera, idGrupo) 
+VALUES
+    (N'21390888', NULL, N'Sofia', N'Balam', N'Cetz', N'a21390888@chetumal.tecnm.mx', N'sofi@yahoo.com', '2003-01-30', 3, 4);
 -- Tabla estudiantes (registros limpios para presentacion)
 GO
+
 
 CREATE UNIQUE INDEX uxEstudianteUsuario ON estudiantes (idUsuario) WHERE idUsuario IS NOT NULL;
 GO
@@ -353,7 +358,7 @@ GO
 
 
 --------------------------------------------------------------------------------
--- 4. SESIONES, BIT�CORAS E INTEGRACIONES API
+-- 4. SESIONES, BITÁCORAS E INTEGRACIONES API
 --------------------------------------------------------------------------------
 
 CREATE TABLE sesiones (
@@ -377,7 +382,7 @@ CREATE TABLE logsSistema (
     idUsuario           INT NULL,
     accion              NVARCHAR(100) NOT NULL,        -- LOGIN, ELIMINACION, MANTENIMIENTO...
     tablaAfectada       NVARCHAR(80)  NULL,
-    idRegistroAfectado  NVARCHAR(50)  NULL,            -- texto: soporta noControl y claves num�ricas
+    idRegistroAfectado  NVARCHAR(50)  NULL,            -- texto: soporta noControl y claves numéricas
     detalle             NVARCHAR(MAX) NULL,
     fechaEvento         DATETIME NOT NULL DEFAULT GETDATE(),
     CONSTRAINT fkLogUsuario FOREIGN KEY (idUsuario) REFERENCES usuarios (idUsuario)
@@ -406,9 +411,10 @@ VALUES
     (N'Sistema de Egresados', N'https://egresados.chetumal.tecnm.mx/api', N'hash_key_egr_012', N'Inactivo', '2026-05-10 16:45:00');
 GO
 
+--Modificación: agregue el estudiante sofia-13/11/26 en tabla estudiante y usuario-marifer
 
 --------------------------------------------------------------------------------
--- 5. �NDICES, TRIGGERS Y VISTAS
+-- 5. ÍNDICES, TRIGGERS Y VISTAS
 --------------------------------------------------------------------------------
 
 CREATE INDEX idxUsuariosRol        ON usuarios (idRol);
@@ -483,4 +489,3 @@ OUTER APPLY (
 WHERE t.estadoPublicacion = N'Publicado'
   AND t.visibilidad = N'Publico';
 GO
-
