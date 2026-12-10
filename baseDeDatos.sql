@@ -484,3 +484,6 @@ WHERE t.estadoPublicacion = N'Publicado'
   AND t.visibilidad = N'Publico';
 GO
 
+--sudo systemctl start docker && docker start sqlserver
+-- docker exec -it sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "TuPasswordAqui" -d Repositorio -C
+-- sqlcmd -S localhost -U sa -P "TuPasswordAqui" -d Repositorio -C -i tu_archivo.sql
