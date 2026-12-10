@@ -111,24 +111,49 @@ app.post('/api/auth/login', async (req, res) => {
     const rolSolicitado = String(rol || 'alumno').trim().toLowerCase();
     const usarApiAuth = String(process.env.USE_API_AUTH).trim().toLowerCase() === 'true';
 
+    // Diagnóstico: guarda lo que responda la API del TecNM para devolverlo en la respuesta
+    let diagnosticoApi = null;
+    // Indica si la API del TecNM falló por error de servidor/red (para diferenciarlo de credenciales inválidas)
+    let apiNoDisponible = false;
+
     // -------------------------------------------------------------------------
     // 1. ROL ALUMNO: AUTENTICACIÓN CON API TECNM Y FALLBACK A BD LOCAL
     // -------------------------------------------------------------------------
     if (rolSolicitado === 'alumno' && usarApiAuth) {
         try {
-            // Extraer la matrícula del identificador ingresado (soporta '24390184' o '24390184@chetumal.tecnm.mx')
-            const matricula = String(correo).split('@')[0].trim();
+            // Normalizar el identificador institucional. El frontend suele enviar
+            // "matricula@chetumal.tecnm.mx"; el SII acepta la matrícula (número de
+            // control) o el correo institucional completo.
+            const entrada = String(correo).trim();
+            const [localPart = '', dominio = ''] = entrada.split('@');
+            // El correo institucional del TecNM suele llevar prefijo 'l' antes de la
+            // matrícula (ej. l20390693@chetumal.tecnm.mx); el SII espera solo los dígitos.
+            const localSinPrefijo = localPart.replace(/^l(?=\d)/i, '');
+            const esMatriculaNumerica = /^\d+$/.test(localSinPrefijo);
+
+            // Matrícula limpia para la BD local (tabla estudiantes.noControl)
+            const matricula = esMatriculaNumerica ? localSinPrefijo : localPart;
+
+            // Identificador a enviar al SII: número de control si es numérico;
+            // correo completo si es un correo institucional no numérico.
+            const identificadorApi = esMatriculaNumerica
+                ? localSinPrefijo
+                : (dominio ? entrada : localPart);
+
             const nip = String(contraseña).trim();
 
             // Intentar validación de credenciales contra la API del TecNM
-            const resultadoApi = await TecNMAuthService.login(matricula, nip);
+            const resultadoApi = await TecNMAuthService.login(identificadorApi, nip);
 
             // Si la API devuelve Status 200 y el resultado es exitoso
             if (resultadoApi.success && resultadoApi.status === 200) {
                 const apiData = resultadoApi.data || {};
+                const tipoAlumno = String(apiData.tipo || '').trim().toLowerCase();
+                const tiposAlumno = ['', 'alumno', 'alumnos', 'alumna', 'estudiante', 'student'];
+                const tiposDocente = ['docente', 'profesor', 'maestro', 'teacher', 'asesor'];
 
-                // Verificar que el tipo de usuario devuelto por la API sea estrictamente "alumno"
-                if (String(apiData.tipo || '').toLowerCase() === 'alumno') {
+                // Aceptar 'alumno' y variantes; si la API no envía 'tipo', se asume el rol solicitado.
+                if (tiposAlumno.includes(tipoAlumno)) {
                     const infoAlumno = apiData.data || {};
                     const correoInstitucional = infoAlumno.correo_institucional || `${matricula}@chetumal.tecnm.mx`;
                     const nombreCompleto = infoAlumno.nombre_completo || infoAlumno.nombre || matricula;
@@ -274,10 +299,37 @@ app.post('/api/auth/login', async (req, res) => {
                         }
                     });
                 }
+
+                // La API autenticó (200) pero no es un alumno: NO caer a la BD local (evita doble verificación)
+                diagnosticoApi = {
+                    etapa: 'API TecNM (alumno)',
+                    status: 200,
+                    error: `Tipo de usuario devuelto por la API: '${apiData.tipo || 'vacío'}'`,
+                    respuesta: JSON.stringify(resultadoApi.data).slice(0, 1000)
+                };
+                if (tiposDocente.includes(tipoAlumno)) {
+                    return res.status(403).json({
+                        mensaje: 'Las credenciales son válidas pero corresponden a un docente, no a un alumno.',
+                        diagnosticoApi
+                    });
+                }
+                return res.status(502).json({
+                    mensaje: `La API del TecNM autenticó correctamente pero devolvió un tipo de usuario no reconocido ('${apiData.tipo || 'vacío'}').`,
+                    diagnosticoApi
+                });
             } else {
-                console.log(`[Autenticación Alumnos] Respuesta no satisfactoria de la API (${resultadoApi.status}). Fallo en API, usando BD local`);
+                diagnosticoApi = {
+                    etapa: 'API TecNM (alumno)',
+                    status: resultadoApi.status ?? null,
+                    error: resultadoApi.error || null,
+                    respuesta: resultadoApi.respuesta || null
+                };
+                apiNoDisponible = Boolean(resultadoApi.esErrorServidor) || Number(resultadoApi.status) >= 500;
+                console.log(`[Autenticación Alumnos] Respuesta no satisfactoria de la API (${resultadoApi.status}). Fallo en API, usando BD local. Detalle:`, resultadoApi.error || resultadoApi.respuesta);
             }
         } catch (errorApi) {
+            diagnosticoApi = { etapa: 'API TecNM (alumno) - excepción', error: errorApi.message };
+            apiNoDisponible = true;
             console.log("Fallo en API de alumnos, usando BD local:", errorApi.message);
         }
     }
@@ -287,21 +339,25 @@ app.post('/api/auth/login', async (req, res) => {
     // -------------------------------------------------------------------------
     if (rolSolicitado === 'docente' && usarApiAuth) {
         try {
-            // El docente puede identificarse por RFC o clave de usuario
-            const rfcDocente = String(correo).split('@')[0].trim();
+            // El docente puede identificarse por RFC o por correo institucional.
+            const entradaDocente = String(correo).trim();
+            const rfcDocente = entradaDocente.split('@')[0].trim();
             const passwordDocente = String(contraseña).trim();
 
-            console.log(`[Autenticación Docentes] Intentando login en API TecNM para: ${rfcDocente}`);
+            console.log(`[Autenticación Docentes] Intentando login en API TecNM para: ${entradaDocente}`);
 
-            // Llamada al método loginDocente en TecNMAuthService
-            const resultadoDocenteApi = await TecNMAuthService.loginDocente(rfcDocente, passwordDocente);
+            // Llamada al método loginDocente en TecNMAuthService (envía el correo completo si lo usan)
+            const resultadoDocenteApi = await TecNMAuthService.loginDocente(entradaDocente, passwordDocente);
 
             // Si la API responde con éxito (200) y el tipo devuelto es 'docente'
             if (resultadoDocenteApi.success && resultadoDocenteApi.status === 200) {
                 const apiData = resultadoDocenteApi.data || {};
-                const tipoUsuario = String(apiData.tipo || '').toLowerCase();
+                const tipoUsuario = String(apiData.tipo || '').trim().toLowerCase();
+                const tiposDocente = ['', 'docente', 'profesor', 'maestro', 'teacher', 'asesor'];
+                const tiposAlumno = ['alumno', 'alumnos', 'alumna', 'estudiante', 'student'];
 
-                if (tipoUsuario === 'docente' || tipoUsuario === 'profesor' || tipoUsuario === 'maestro') {
+                // Aceptar 'docente' y variantes; si la API no envía 'tipo', se asume el rol solicitado.
+                if (tiposDocente.includes(tipoUsuario)) {
                     const infoDocente = apiData.data || {};
                     const correoDocente = infoDocente.correo_institucional || 
                                           infoDocente.correo_electronico || 
@@ -416,12 +472,39 @@ app.post('/api/auth/login', async (req, res) => {
                         }
                     });
                 }
+
+                // La API autenticó (200) pero no es docente: NO caer a la BD local (evita doble verificación)
+                diagnosticoApi = {
+                    etapa: 'API TecNM (docente)',
+                    status: 200,
+                    error: `Tipo de usuario devuelto por la API: '${apiData.tipo || 'vacío'}'`,
+                    respuesta: JSON.stringify(resultadoDocenteApi.data).slice(0, 1000)
+                };
+                if (tiposAlumno.includes(tipoUsuario)) {
+                    return res.status(403).json({
+                        mensaje: 'Las credenciales son válidas pero corresponden a un alumno, no a un docente.',
+                        diagnosticoApi
+                    });
+                }
+                return res.status(502).json({
+                    mensaje: `La API del TecNM autenticó correctamente pero devolvió un tipo de usuario no reconocido ('${apiData.tipo || 'vacío'}').`,
+                    diagnosticoApi
+                });
             } else {
                 // Requerimiento: Si la API responde con error, mostrar log y continuar a BD local
-                console.log("Fallo en API de docentes, usando BD local");
+                diagnosticoApi = {
+                    etapa: 'API TecNM (docente)',
+                    status: resultadoDocenteApi.status ?? null,
+                    error: resultadoDocenteApi.error || null,
+                    respuesta: resultadoDocenteApi.respuesta || null
+                };
+                apiNoDisponible = Boolean(resultadoDocenteApi.esErrorServidor) || Number(resultadoDocenteApi.status) >= 500;
+                console.log("Fallo en API de docentes, usando BD local. Detalle:", resultadoDocenteApi.error || resultadoDocenteApi.respuesta);
             }
         } catch (errorDocenteApi) {
             // Requerimiento: Si la llamada a la API falla por timeout o error de red, NO lanzar error fatal
+            diagnosticoApi = { etapa: 'API TecNM (docente) - excepción', error: errorDocenteApi.message };
+            apiNoDisponible = true;
             console.log("Fallo en API de docentes, usando BD local:", errorDocenteApi.message);
         }
     }
@@ -461,7 +544,16 @@ app.post('/api/auth/login', async (req, res) => {
         }
 
         if (consultaUsuarioLocal.recordset.length === 0) {
-            return res.status(401).json({ mensaje: 'Credenciales inválidas (usuario no encontrado)' });
+            if (apiNoDisponible) {
+                return res.status(503).json({
+                    mensaje: 'El servicio de autenticación del TecNM no está disponible en este momento (error del SII). No existe una cuenta local de respaldo para este usuario; intenta de nuevo más tarde.',
+                    diagnosticoApi
+                });
+            }
+            return res.status(401).json({
+                mensaje: 'Credenciales inválidas (usuario no encontrado)',
+                diagnosticoApi
+            });
         }
 
         const usuario = consultaUsuarioLocal.recordset[0];
@@ -479,7 +571,12 @@ app.post('/api/auth/login', async (req, res) => {
         const contraseñaHashIngresada = crypto.createHash('sha256').update(contraseña).digest('hex');
 
         if (contraseñaHashIngresada !== usuario.contrasenaHash) {
-            return res.status(401).json({ mensaje: 'Credenciales inválidas (contraseña incorrecta)' });
+            return res.status(401).json({
+                mensaje: apiNoDisponible
+                    ? 'El servicio del TecNM no está disponible y la contraseña no coincide con la cuenta local de respaldo.'
+                    : 'Credenciales inválidas (contraseña incorrecta)',
+                diagnosticoApi
+            });
         }
 
         // Generar Token JWT con el código de rol asignado
@@ -520,7 +617,14 @@ app.post('/api/auth/login', async (req, res) => {
 
     } catch (error) {
         console.error('Error en el servidor durante login local:', error);
-        res.status(500).json({ mensaje: 'Error interno del servidor', error: error.message });
+        res.status(500).json({
+            mensaje: 'Error interno del servidor (login local / fallback BD)',
+            error: error.message,
+            codigo: error.code || error.number || null,
+            linea: error.lineNumber || null,
+            detalle: error.stack || String(error),
+            diagnosticoApi
+        });
     }
 });
 
@@ -722,6 +826,19 @@ app.get('/api/invitado/proyectos-publicos', async (req, res) => {
 app.get('/api/external/sincronizar-datos', verificarToken, permitirRoles('ACT-06', 'ACT-03'), (req, res) => {
     res.status(200).json({
         mensaje: 'Interconexión API externa autorizada. Datos listos para sincronización institucional.'
+    });
+});
+
+// Manejador global de errores: devuelve el detalle exacto de cualquier error no controlado
+app.use((err, req, res, next) => {
+    console.error('Error no controlado:', err);
+    res.status(500).json({
+        mensaje: 'Error interno del servidor (no controlado)',
+        ruta: `${req.method} ${req.originalUrl}`,
+        error: err.message,
+        codigo: err.code || err.number || null,
+        linea: err.lineNumber || null,
+        detalle: err.stack || String(err)
     });
 });
 

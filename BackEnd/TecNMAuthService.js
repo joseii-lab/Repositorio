@@ -421,15 +421,16 @@ class TecNMAuthService {
      * 
      * @param {string} matricula - Número de control del estudiante
      * @param {string} nip - NIP o contraseña del estudiante
-     * @param {boolean} esReintento - Bandera interna para limitar a 1 solo reintento en caso de 401
+     * @param {boolean} esReintento - Bandera interna para limitar a 1 solo reintento
+     * @param {boolean} forzarRenovacionToken - Solo true cuando el 401 fue por token rechazado
      * @returns {Promise<{success: boolean, data?: object, status?: number, error?: string}>}
      */
-    static async login(matricula, nip, esReintento = false) {
+    static async login(matricula, nip, esReintento = false, forzarRenovacionToken = false) {
         const apiUrl = process.env.TECNM_API_URL || 'https://apisii.chetumal.tecnm.mx';
         const urlEndpoint = `${apiUrl.replace(/\/+$/, '')}/api/auth/login`;
 
         // 1. Obtener el token validado por TecNMTokenManager
-        const token = await this.obtenerToken(esReintento);
+        const token = await this.obtenerToken(forzarRenovacionToken);
         const headers = {
             'Content-Type': 'application/json',
             'Accept': 'application/json'
@@ -460,36 +461,54 @@ class TecNMAuthService {
 
             const status = respuesta.status;
 
-            // Manejo de error 401 (No autorizado):
-            // Si el token fue rechazado y aún no hemos reintentado, forzar renovación y reintentar una sola vez
-            if (status === 401 && !esReintento) {
-                console.warn('[TecNMAuthService] Recibido HTTP 401 (No autorizado). Forzando renovación de token y reintentando...');
-                return await this.login(matricula, nip, true);
+            // Leer el cuerpo una sola vez para poder distinguir el tipo de error
+            let cuerpoTexto = '';
+            try { cuerpoTexto = await respuesta.text(); } catch (_) { }
+            let cuerpoJson = null;
+            try { cuerpoJson = cuerpoTexto ? JSON.parse(cuerpoTexto) : null; } catch (_) { }
+            const textoError = `${(cuerpoJson && (cuerpoJson.error || cuerpoJson.message || cuerpoJson.mensaje)) || ''} ${cuerpoTexto}`;
+
+            // Un 401 puede significar dos cosas muy distintas:
+            //   a) El token Bearer fue rechazado/expirado -> SÍ renovar token y reintentar una vez.
+            //   b) Las credenciales (matrícula/NIP) son incorrectas -> NO renovar token (evita el 429).
+            const esErrorDeToken = status === 401 &&
+                /no autorizado|token de autenticaci[oó]n|unauthenticated|token.*(inv[aá]lid|expir)/i.test(textoError);
+
+            if (esErrorDeToken && !esReintento) {
+                console.warn('[TecNMAuthService] Token rechazado (401). Forzando renovación de token y reintentando...');
+                return await this.login(matricula, nip, true, true);
             }
 
-            if (status !== 200) {
-                let mensajeError = `API TecNM respondió con código HTTP ${status}`;
-                try {
-                    const errorJson = await respuesta.json();
-                    if (errorJson && (errorJson.mensaje || errorJson.message || errorJson.error)) {
-                        mensajeError += `: ${errorJson.mensaje || errorJson.message || errorJson.error}`;
-                    }
-                } catch (_) { }
+            // Ante errores 5xx del TecNM (p. ej. "Error interno al autenticar contra el SII"),
+            // reintentar una vez por si es un fallo transitorio del SII (SIN renovar token).
+            if (status >= 500 && !esReintento) {
+                console.warn(`[TecNMAuthService] API TecNM respondió ${status}. Reintentando una vez...`);
+                await new Promise((r) => setTimeout(r, 600));
+                return await this.login(matricula, nip, true, false);
+            }
 
+            if (status === 200 && cuerpoJson) {
                 return {
-                    success: false,
-                    status: status,
-                    error: mensajeError
+                    success: true,
+                    status: 200,
+                    data: cuerpoJson
                 };
             }
 
-            // Status 200: Parsear respuesta
-            const jsonRespuesta = await respuesta.json();
+            let mensajeError = `API TecNM respondió con código HTTP ${status}`;
+            if (cuerpoJson && (cuerpoJson.mensaje || cuerpoJson.message || cuerpoJson.error)) {
+                mensajeError += `: ${cuerpoJson.mensaje || cuerpoJson.message || cuerpoJson.error}`;
+            } else if (cuerpoTexto) {
+                mensajeError += `: ${cuerpoTexto.slice(0, 500)}`;
+            }
 
             return {
-                success: true,
-                status: 200,
-                data: jsonRespuesta
+                success: false,
+                status: status,
+                error: mensajeError,
+                respuesta: cuerpoTexto ? cuerpoTexto.slice(0, 1000) : null,
+                esErrorCredenciales: status === 401 && !esErrorDeToken,
+                esErrorServidor: status >= 500
             };
 
         } catch (error) {
@@ -511,17 +530,18 @@ class TecNMAuthService {
      * Endpoint: POST https://apisii.chetumal.tecnm.mx/api/auth/login
      * Payload: { "usuario": identificador, "password": password }
      *
-     * @param {string} identificador - RFC o clave de usuario del docente
+     * @param {string} identificador - RFC o correo institucional del docente
      * @param {string} password - Contraseña institucional del docente
-     * @param {boolean} esReintento - Bandera interna para limitar a 1 reintento si devuelve 401
+     * @param {boolean} esReintento - Bandera interna para limitar a 1 reintento
+     * @param {boolean} forzarRenovacionToken - Solo true cuando el 401 fue por token rechazado
      * @returns {Promise<{success: boolean, data?: object, status?: number, error?: string}>}
      */
-    static async loginDocente(identificador, password, esReintento = false) {
+    static async loginDocente(identificador, password, esReintento = false, forzarRenovacionToken = false) {
         const apiUrl = process.env.TECNM_API_URL || 'https://apisii.chetumal.tecnm.mx';
         const urlEndpoint = `${apiUrl.replace(/\/+$/, '')}/api/auth/login`;
 
         // 1. Obtener el token validado por TecNMTokenManager
-        const token = await this.obtenerToken(esReintento);
+        const token = await this.obtenerToken(forzarRenovacionToken);
         const headers = {
             'Content-Type': 'application/json',
             'Accept': 'application/json'
@@ -552,34 +572,51 @@ class TecNMAuthService {
 
             const status = respuesta.status;
 
-            // Manejo de error 401 (token expirado): reintentar 1 sola vez
-            if (status === 401 && !esReintento) {
+            // Leer el cuerpo una sola vez para poder distinguir el tipo de error
+            let cuerpoTexto = '';
+            try { cuerpoTexto = await respuesta.text(); } catch (_) { }
+            let cuerpoJson = null;
+            try { cuerpoJson = cuerpoTexto ? JSON.parse(cuerpoTexto) : null; } catch (_) { }
+            const textoError = `${(cuerpoJson && (cuerpoJson.error || cuerpoJson.message || cuerpoJson.mensaje)) || ''} ${cuerpoTexto}`;
+
+            // Solo renovar token si el 401 indica un problema del token, no credenciales inválidas
+            const esErrorDeToken = status === 401 &&
+                /no autorizado|token de autenticaci[oó]n|unauthenticated|token.*(inv[aá]lid|expir)/i.test(textoError);
+
+            if (esErrorDeToken && !esReintento) {
                 console.warn('[TecNMAuthService] Token rechazado al autenticar docente. Forzando renovación y reintentando...');
-                return await this.loginDocente(identificador, password, true);
+                return await this.loginDocente(identificador, password, true, true);
             }
 
-            if (status !== 200) {
-                let mensajeError = `API TecNM respondió con código HTTP ${status}`;
-                try {
-                    const errorJson = await respuesta.json();
-                    if (errorJson && (errorJson.mensaje || errorJson.message || errorJson.error)) {
-                        mensajeError += `: ${errorJson.mensaje || errorJson.message || errorJson.error}`;
-                    }
-                } catch (_) { }
+            // Reintento único ante errores 5xx (fallos transitorios del SII), SIN renovar token
+            if (status >= 500 && !esReintento) {
+                console.warn(`[TecNMAuthService] API TecNM respondió ${status} (docente). Reintentando una vez...`);
+                await new Promise((r) => setTimeout(r, 600));
+                return await this.loginDocente(identificador, password, true, false);
+            }
 
+            if (status === 200 && cuerpoJson) {
                 return {
-                    success: false,
-                    status: status,
-                    error: mensajeError
+                    success: true,
+                    status: 200,
+                    data: cuerpoJson
                 };
             }
 
-            const jsonRespuesta = await respuesta.json();
+            let mensajeError = `API TecNM respondió con código HTTP ${status}`;
+            if (cuerpoJson && (cuerpoJson.mensaje || cuerpoJson.message || cuerpoJson.error)) {
+                mensajeError += `: ${cuerpoJson.mensaje || cuerpoJson.message || cuerpoJson.error}`;
+            } else if (cuerpoTexto) {
+                mensajeError += `: ${cuerpoTexto.slice(0, 500)}`;
+            }
 
             return {
-                success: true,
-                status: 200,
-                data: jsonRespuesta
+                success: false,
+                status: status,
+                error: mensajeError,
+                respuesta: cuerpoTexto ? cuerpoTexto.slice(0, 1000) : null,
+                esErrorCredenciales: status === 401 && !esErrorDeToken,
+                esErrorServidor: status >= 500
             };
 
         } catch (error) {

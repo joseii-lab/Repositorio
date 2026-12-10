@@ -150,7 +150,19 @@
         const datos = await respuesta.json();
 
         if (!respuesta.ok) {
-          mostrarNotificacion(datos.mensaje || 'Credenciales inválidas.', 'error');
+          let mensajeError = datos.mensaje || 'Credenciales inválidas.';
+          const detalleTecnico = datos.diagnosticoApi || datos.error || datos.detalle;
+          if (detalleTecnico) {
+            mensajeError += '\n\nDetalle: ' + JSON.stringify({
+              statusHttp: respuesta.status,
+              diagnosticoApi: datos.diagnosticoApi,
+              error: datos.error,
+              codigo: datos.codigo,
+              linea: datos.linea,
+              detalle: datos.detalle
+            }, null, 2);
+          }
+          mostrarNotificacion(mensajeError, 'error');
           return;
         }
 
