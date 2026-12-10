@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // 3. Activar la lógica de clics (para el panel)
         configurarPanelRevisiones();
+        configurarFiltrosRevisiones();
 
     } catch (error) {
         console.error("Error al cargar revisiones:", error);
@@ -164,7 +165,14 @@ function configurarPanelRevisiones() {
             archivoNombreSeleccionado = datos.archivo || 'documento.pdf';
 
             // Seleccionar el estado en el <select>
-            document.getElementById('selectEstadoRevision').value = datos.estado;
+            const estadosPermitidos = {
+                'aprobado': 'Aprobado',
+                'rechazado': 'Rechazado',
+                'requiere cambios': 'Requiere Cambios',
+                'pendiente': 'En revision',
+                'en revision': 'En revision'
+            };
+            document.getElementById('selectEstadoRevision').value = estadosPermitidos[normalizarTexto(datos.estado)] || 'En revision';
             
             // Poner las observaciones previas (si hay)
             document.getElementById('observacionesRevision').value = datos.observaciones;
@@ -230,4 +238,95 @@ function configurarPanelRevisiones() {
             btnGuardar.disabled = false;
         }
     });
+}
+
+function normalizarTexto(valor) {
+    return String(valor ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+function configurarFiltrosRevisiones() {
+    const formulario = document.querySelector('.search-filter-form');
+    const inputBusqueda = document.querySelector('.search-input');
+    const filtroDepto = document.getElementById('filtroDepto');
+    const filtroEstado = document.getElementById('filtroEstado');
+    const filtroAnio = document.getElementById('filtroAnio');
+
+    if (!formulario || !inputBusqueda || !filtroDepto || !filtroEstado || !filtroAnio) return;
+
+    const gruposDepto = {
+        sistemas: ['sistema', 'computacion', 'computo'],
+        electronica: ['electr', 'electron'],
+        mecanica: ['mecan', 'mecatron'],
+        gestion: ['gestion', 'administr', 'econom']
+    };
+
+    const coincideDepartamento = (departamento, filtro) => {
+        if (filtro === 'todos') return true;
+        const claves = gruposDepto[filtro] || [filtro];
+        return claves.some(clave => departamento.includes(clave));
+    };
+
+    const coincideEstado = (estado, filtro) => {
+        if (filtro === 'todos') return true;
+        if (filtro === 'aprobado') return estado.includes('aprobado');
+        if (filtro === 'rechazado') return estado.includes('rechaz');
+        if (filtro === 'revision') {
+            return estado.includes('revision') || estado.includes('pendiente') || estado.includes('requiere');
+        }
+        return estado.includes(filtro);
+    };
+
+    const aplicarFiltros = () => {
+        const texto = normalizarTexto(inputBusqueda.value);
+        const deptoSeleccionado = filtroDepto.value;
+        const estadoSeleccionado = normalizarTexto(filtroEstado.value);
+        const anioSeleccionado = filtroAnio.value;
+        const filas = Array.from(document.querySelectorAll('#tablaRevisiones tr[data-id]'));
+        const tbody = document.getElementById('tablaRevisiones');
+        let visibles = 0;
+
+        filas.forEach(fila => {
+            const busqueda = normalizarTexto([
+                fila.dataset.titulo,
+                fila.dataset.autor,
+                fila.dataset.matricula,
+                fila.dataset.depto,
+                fila.dataset.asesor,
+                fila.dataset.estado
+            ].filter(Boolean).join(' '));
+            const coincideTexto = !texto || busqueda.includes(texto);
+            const coincideDepto = coincideDepartamento(normalizarTexto(fila.dataset.depto), deptoSeleccionado);
+            const coincideEstadoFila = coincideEstado(normalizarTexto(fila.dataset.estado), estadoSeleccionado);
+            const coincideAnio = anioSeleccionado === 'todos' || String(fila.dataset.anio) === anioSeleccionado;
+            const mostrar = coincideTexto && coincideDepto && coincideEstadoFila && coincideAnio;
+
+            fila.hidden = !mostrar;
+            if (mostrar) visibles += 1;
+        });
+
+        let filaVacia = document.getElementById('filaSinResultadosRevisiones');
+        if (!visibles) {
+            if (!filaVacia) {
+                filaVacia = document.createElement('tr');
+                filaVacia.id = 'filaSinResultadosRevisiones';
+                filaVacia.innerHTML = '<td colspan="5" style="text-align:center;">No se encontraron revisiones que coincidan con los filtros.</td>';
+                tbody.appendChild(filaVacia);
+            }
+            filaVacia.hidden = false;
+        } else if (filaVacia) {
+            filaVacia.remove();
+        }
+    };
+
+    inputBusqueda.addEventListener('input', aplicarFiltros);
+    [filtroDepto, filtroEstado, filtroAnio].forEach(select => select.addEventListener('change', aplicarFiltros));
+    formulario.addEventListener('submit', event => {
+        event.preventDefault();
+        aplicarFiltros();
+    });
+    aplicarFiltros();
 }

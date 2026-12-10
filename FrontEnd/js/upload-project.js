@@ -370,7 +370,7 @@
       // ======================================================================
       // 1. Matrícula del autor principal (estudiante que tiene la sesión iniciada)
       const miMatriculaRaw = localStorage.getItem('tecnm_ultima_matricula') || '';
-      const miMatriculaActual = miMatriculaRaw.split('@')[0].trim();
+      const miMatriculaActual = miMatriculaRaw.split('@')[0].trim().replace(/^l(?=\d)/i, '');
 
       // 2. Construir la lista completa con los números de control de TODOS los autores
       const todosLosAutores = [];

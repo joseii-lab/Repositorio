@@ -8,6 +8,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tbody = document.getElementById('tablaUsuarios');
     const token = localStorage.getItem('tecnm_token') || localStorage.getItem('token');
     let todosLosUsuarios = [];
+    let usuarioSeleccionado = null;
 
     if (!tbody) return;
 
@@ -15,6 +16,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function cargarUsuarios() {
         try {
             if (!token) throw new Error('No hay una sesión activa. Inicia sesión nuevamente.');
+            cerrarPanelUsuario();
 
             // Obtener valores actuales de filtros para consultar al backend
             const inputBuscar = document.querySelector('.search-input');
@@ -120,6 +122,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             tr.addEventListener('click', (e) => {
                 // Si hizo clic en un botón de acción, no abrir el panel
                 if (e.target.closest('button')) return;
+
+                usuarioSeleccionado = u;
+                tbody.querySelectorAll('tr.selected').forEach(fila => fila.classList.remove('selected'));
+                tr.classList.add('selected');
 
                 const detailNombre = document.getElementById('detailNombre');
                 const detailMatricula = document.getElementById('detailMatricula');
@@ -353,69 +359,130 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    function cerrarPanelUsuario() {
+        document.getElementById('detailSidebar')?.classList.remove('open');
+        document.querySelectorAll('#tablaUsuarios tr.selected').forEach(fila => fila.classList.remove('selected'));
+        usuarioSeleccionado = null;
+    }
+
+    async function editarUsuario(usuario) {
+        if (!usuario) {
+            alert('Selecciona un usuario de la tabla primero.');
+            return;
+        }
+        if (usuario.origen === 'API' || String(usuario.idUsuario || '').startsWith('api_')) {
+            alert('Los usuarios de la API son de solo lectura.');
+            return;
+        }
+
+        const id = usuario.idUsuario;
+        const correo = usuario.correoInstitucional || 'este usuario';
+        const nuevoEstado = prompt(`Editar estado para ${correo} (Activo/Inactivo/Suspendido):`, usuario.estado || 'Activo');
+        if (nuevoEstado === null) return;
+
+        const estado = nuevoEstado.trim();
+        if (!['Activo', 'Inactivo', 'Suspendido'].includes(estado)) {
+            alert('El estado debe ser Activo, Inactivo o Suspendido.');
+            return;
+        }
+
+        const nuevaPass = prompt('Nueva contraseña (déjalo vacío para no cambiarla):', '');
+        if (nuevaPass === null) return;
+
+        const password = nuevaPass.trim();
+        if (password && password.length < 6) {
+            alert('La nueva contraseña debe tener al menos 6 caracteres.');
+            return;
+        }
+
+        const body = { estado };
+        if (password) body.password = password;
+
+        try {
+            const res = await fetch(`http://localhost:3000/api/admin/usuarios/${id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(body)
+            });
+
+            if (res.ok) {
+                alert('Usuario actualizado');
+                cerrarPanelUsuario();
+                cargarUsuarios();
+            } else {
+                const data = await res.json();
+                alert(`Error: ${data.mensaje}`);
+            }
+        } catch (error) {
+            alert('Error al actualizar');
+        }
+    }
+
+    async function eliminarUsuario(usuario) {
+        if (!usuario) {
+            alert('Selecciona un usuario de la tabla primero.');
+            return;
+        }
+        if (usuario.origen === 'API' || String(usuario.idUsuario || '').startsWith('api_')) {
+            alert('Los usuarios de la API son de solo lectura.');
+            return;
+        }
+        if (!confirm('¿Estás seguro de eliminar este usuario? Esta acción no se puede deshacer.')) return;
+
+        try {
+            const res = await fetch(`http://localhost:3000/api/admin/usuarios/${usuario.idUsuario}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+
+            if (res.ok) {
+                alert('Usuario eliminado');
+                cerrarPanelUsuario();
+                cargarUsuarios();
+            } else {
+                const data = await res.json().catch(() => null);
+                alert(data?.mensaje || 'No se pudo eliminar el usuario');
+            }
+        } catch (error) {
+            alert('Error al eliminar');
+        }
+    }
+
     // 3. CONFIGURAR BOTONES DE EDITAR Y ELIMINAR
     function configurarBotonesAccion() {
-        // Editar (UPDATE)
         document.querySelectorAll('.btn-edit').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
                 const id = e.currentTarget.getAttribute('data-id');
                 const correo = e.currentTarget.getAttribute('data-correo');
-                
-                const nuevoEstado = prompt(`Editar estado para ${correo} (Activo/Inactivo/Suspendido):`, "Activo");
-                if (!nuevoEstado) return;
-                
-                const nuevaPass = prompt("Nueva contraseña (déjalo vacío para no cambiarla):", "");
-                
-                try {
-                    const res = await fetch(`http://localhost:3000/api/admin/usuarios/${id}`, {
-                        method: 'PUT',
-                        headers: { 
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${token}` 
-                        },
-                        body: JSON.stringify({ 
-                            estado: nuevoEstado,
-                            password: nuevaPass 
-                        })
-                    });
-                    
-                    if (res.ok) {
-                        alert('Usuario actualizado');
-                        cargarUsuarios();
-                    } else {
-                        const data = await res.json();
-                        alert(`Error: ${data.mensaje}`);
-                    }
-                } catch (error) {
-                    alert('Error al actualizar');
-                }
+                const usuario = todosLosUsuarios.find(u => String(u.idUsuario) === String(id)) || {
+                    idUsuario: id,
+                    correoInstitucional: correo
+                };
+                editarUsuario(usuario);
             });
         });
 
-        // Eliminar (DELETE)
         document.querySelectorAll('.btn-delete').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
                 const id = e.currentTarget.getAttribute('data-id');
-                if (!confirm('¿Estás seguro de eliminar este usuario? Esta acción no se puede deshacer.')) return;
-
-                try {
-                    const res = await fetch(`http://localhost:3000/api/admin/usuarios/${id}`, {
-                        method: 'DELETE',
-                        headers: { 'Authorization': `Bearer ${token}` }
-                    });
-                    
-                    if (res.ok) {
-                        alert('Usuario eliminado');
-                        cargarUsuarios();
-                    } else {
-                        alert('No se pudo eliminar el usuario');
-                    }
-                } catch (error) {
-                    alert('Error al eliminar');
-                }
+                const correo = e.currentTarget.getAttribute('data-correo');
+                const usuario = todosLosUsuarios.find(u => String(u.idUsuario) === String(id)) || {
+                    idUsuario: id,
+                    correoInstitucional: correo
+                };
+                eliminarUsuario(usuario);
             });
         });
     }
+
+    document.getElementById('closeDetailBtn')?.addEventListener('click', cerrarPanelUsuario);
+    document.getElementById('btnEditUser')?.addEventListener('click', () => editarUsuario(usuarioSeleccionado));
+    document.getElementById('btnDeleteUser')?.addEventListener('click', () => eliminarUsuario(usuarioSeleccionado));
 
     // EVENTOS PARA LOS FILTROS
     // Debounce de 500ms - solo busca en API si hay 2+ caracteres

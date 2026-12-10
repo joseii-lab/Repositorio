@@ -11,7 +11,6 @@ const fs = require('fs');
 // Si la tienes en login.js, puedes exportarla o volver a crearla aquí.
 // Por ahora, usaré la sintaxis estándar de mssql:
 const { sql, poolPromise } = require('./db');
-const TecNMAuthService = require('./TecNMAuthService');
 
 async function registrarLog(pool, idUsuario, accion, idTrabajo, detalle) {
     await pool.request()
@@ -31,11 +30,8 @@ async function registrarLog(pool, idUsuario, accion, idTrabajo, detalle) {
  * ============================================================================
  * Resuelve el nombre completo del autor a partir de su número de control:
  * 1. Buscar al autor por su número de control en la tabla local 'estudiantes'.
- * 2. Si NO lo encuentra en la base de datos local, buscar en 'alumnos_cache.json'
- *    usando TecNMAuthService.buscarEnCache().
- * 3. Si tampoco está en el caché, buscar en la API en vivo
- *    usando TecNMAuthService.buscarEnApiEnVivo().
- * Fallback: Si no se encuentra en ninguna fuente, devuelve la matrícula.
+ * Fallback: Si no se encuentra, devuelve la matrícula.
+ * La API externa y los cachés están deshabilitados.
  * ============================================================================
  * @param {string} noControl - Número de control del estudiante
  * @param {string|null} nombreLocal - Nombre si ya fue obtenido de la BD local
@@ -82,35 +78,7 @@ async function resolverNombreAutor(noControl, nombreLocal = null, cacheSesion = 
     }
 
     // -------------------------------------------------------------
-    // PASO 2: Buscar en el archivo local 'alumnos_cache.json'
-    // -------------------------------------------------------------
-    try {
-        const alumnoCache = TecNMAuthService.buscarEnCache(matricula);
-        if (alumnoCache && alumnoCache.nombreCompleto && alumnoCache.nombreCompleto.trim() !== '') {
-            const nombreCache = alumnoCache.nombreCompleto.trim();
-            if (cacheSesion) cacheSesion.set(matricula, nombreCache);
-            return nombreCache;
-        }
-    } catch (errCache) {
-        console.warn(`[admin.js] Error al buscar estudiante ${matricula} en caché:`, errCache.message);
-    }
-
-    // -------------------------------------------------------------
-    // PASO 3: Buscar en la API externa en vivo del TecNM
-    // -------------------------------------------------------------
-    try {
-        const alumnoApi = await TecNMAuthService.buscarEnApiEnVivo(matricula);
-        if (alumnoApi && alumnoApi.nombreCompleto && alumnoApi.nombreCompleto.trim() !== '') {
-            const nombreApi = alumnoApi.nombreCompleto.trim();
-            if (cacheSesion) cacheSesion.set(matricula, nombreApi);
-            return nombreApi;
-        }
-    } catch (errApi) {
-        console.warn(`[admin.js] Error al buscar estudiante ${matricula} en API en vivo:`, errApi.message);
-    }
-
-    // -------------------------------------------------------------
-    // FALLBACK: Si no se encuentra en ninguna fuente, devolver matrícula
+    // FALLBACK: Si no se encuentra en la BD local, devolver matrícula
     // -------------------------------------------------------------
     const fallback = matricula;
     if (cacheSesion) cacheSesion.set(matricula, fallback);

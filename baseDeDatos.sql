@@ -104,7 +104,9 @@ VALUES
     (N'Sistemas y Computacion', N'Activo'),
     (N'Ciencias de la Tierra', N'Activo'),
     (N'Ciencias Economico-Administrativas', N'Activo'),
-    (N'Ingenieria Electrica y Electronica', N'Inactivo');
+    (N'Ingenieria Electrica y Electronica', N'Inactivo'),
+    (N'Ciencias Basicas', N'Activo'),
+    (N'Quimica y Bioquimica', N'Activo');
 GO
 
 CREATE TABLE especialidades (
@@ -166,6 +168,7 @@ CREATE TABLE asesores (
     primerApellido        NVARCHAR(80) NOT NULL,
     segundoApellido       NVARCHAR(80) NULL,
     correoInstitucional   NVARCHAR(150) NOT NULL UNIQUE,
+    rfc                   NVARCHAR(20) NULL,
     idDepartamento        INT NOT NULL,
     idEspecialidad        INT NULL,
     idNivel               INT NULL,
@@ -182,6 +185,9 @@ VALUES
 GO
 
 CREATE UNIQUE INDEX uxAsesorUsuario ON asesores (idUsuario) WHERE idUsuario IS NOT NULL;
+GO
+
+CREATE UNIQUE INDEX uxAsesorRfc ON asesores (rfc) WHERE rfc IS NOT NULL;
 GO
 
 CREATE TABLE carreras (

@@ -37,7 +37,6 @@ const path = require('path');
 const fs = require('fs');
 const jwt = require('jsonwebtoken');
 const pdfParse = require('pdf-parse'); // Librería para inspección y extracción de texto en PDFs
-const TecNMAuthService = require('./TecNMAuthService');
 
 /**
  * Función auxiliar para extraer el texto y número de páginas de un buffer de PDF.
@@ -165,11 +164,7 @@ const autenticarEstudiante = (req, res, next) => {
 // ============================================================================
 /**
  * Busca a un estudiante por su número de control para validarlo como coautor/integrante.
- * Lógica con Fallback en vivo:
- *  1. Busca en el archivo 'alumnos_cache.json' (Caché local rápido sin saturar la red).
- *  2. Si no lo encuentra, consulta la API del TecNM en vivo (para alumnos de nuevo ingreso).
- *  3. Si la API falla o no lo encuentra, consulta la Base de Datos local.
- *  4. Devuelve el alumno con el campo 'origen' ('Caché', 'API en vivo' o 'BD Local').
+ * Solo consulta la Base de Datos local; la API externa y los cachés están deshabilitados.
  */
 router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, res) => {
     try {
@@ -179,63 +174,34 @@ router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, re
             return res.status(400).json({ mensaje: 'Debes proporcionar un número de control.' });
         }
 
-        const matriculaBuscada = noControl.trim();
+        const matriculaBuscada = String(noControl).split('@')[0].trim().replace(/^l(?=\d)/i, '');
         let alumnoResultado = null;
 
-        // ---------------------------------------------------------------------
-        // PASO A: Buscar primero en el caché local (alumnos_cache.json)
-        // ---------------------------------------------------------------------
-        const alumnoEnCache = TecNMAuthService.buscarEnCache(matriculaBuscada);
-        if (alumnoEnCache) {
-            alumnoResultado = alumnoEnCache;
-            console.log(`[Búsqueda Alumno] Encontrado en Caché local: ${matriculaBuscada}`);
+        const pool = await poolPromise;
+        const consulta = await pool.request()
+            .input('noControl', sql.NVarChar(20), matriculaBuscada)
+            .query(`
+                SELECT e.noControl, e.nombre, e.primerApellido, e.segundoApellido, e.idUsuario, e.correoInstitucional, c.nombreLargo AS carrera
+                FROM estudiantes e
+                LEFT JOIN carreras c ON e.idCarrera = c.idCarrera
+                WHERE e.noControl = @noControl
+            `);
+
+        if (consulta.recordset.length > 0) {
+            const estBd = consulta.recordset[0];
+            const apellidos = [estBd.primerApellido, estBd.segundoApellido].filter(Boolean).join(' ');
+            const nombreComp = [estBd.nombre, apellidos].filter(Boolean).join(' ') || estBd.nombre;
+
+            alumnoResultado = {
+                noControl: estBd.noControl,
+                nombreCompleto: nombreComp,
+                carrera: estBd.carrera || 'Carrera no especificada',
+                idUsuario: estBd.idUsuario,
+                correoInstitucional: estBd.correoInstitucional,
+                origen: 'BD Local'
+            };
         }
 
-        // ---------------------------------------------------------------------
-        // PASO B: Si NO está en el caché, consultar en vivo a la API del TecNM
-        // ---------------------------------------------------------------------
-        if (!alumnoResultado) {
-            console.log(`[Búsqueda Alumno] No encontrado en caché. Consultando API del TecNM en vivo para: ${matriculaBuscada}`);
-            const alumnoEnVivo = await TecNMAuthService.buscarEnApiEnVivo(matriculaBuscada);
-            if (alumnoEnVivo) {
-                alumnoResultado = alumnoEnVivo;
-                console.log(`[Búsqueda Alumno] Encontrado en API en vivo: ${matriculaBuscada}`);
-            }
-        }
-
-        // ---------------------------------------------------------------------
-        // PASO C: Si la API falló o no lo encontró, consultar en la Base de Datos Local
-        // ---------------------------------------------------------------------
-        if (!alumnoResultado) {
-            console.log(`[Búsqueda Alumno] Consultando en Base de Datos local para: ${matriculaBuscada}`);
-            const pool = await poolPromise;
-            const consulta = await pool.request()
-                .input('noControl', sql.NVarChar(20), matriculaBuscada)
-                .query(`
-                    SELECT e.noControl, e.nombre, e.primerApellido, e.segundoApellido, e.idUsuario, e.correoInstitucional, c.nombreLargo AS carrera
-                    FROM estudiantes e
-                    LEFT JOIN carreras c ON e.idCarrera = c.idCarrera
-                    WHERE e.noControl = @noControl
-                `);
-
-            if (consulta.recordset.length > 0) {
-                const estBd = consulta.recordset[0];
-                const apellidos = [estBd.primerApellido, estBd.segundoApellido].filter(Boolean).join(' ');
-                const nombreComp = [estBd.nombre, apellidos].filter(Boolean).join(' ') || estBd.nombre;
-
-                alumnoResultado = {
-                    noControl: estBd.noControl,
-                    nombreCompleto: nombreComp,
-                    carrera: estBd.carrera || 'Carrera no especificada',
-                    idUsuario: estBd.idUsuario,
-                    correoInstitucional: estBd.correoInstitucional,
-                    origen: 'BD Local'
-                };
-                console.log(`[Búsqueda Alumno] Encontrado en BD Local: ${matriculaBuscada}`);
-            }
-        }
-
-        // Si después de los 3 niveles no se encuentra el alumno
         if (!alumnoResultado) {
             return res.status(404).json({ mensaje: 'No se encontró ningún estudiante con esa matrícula.' });
         }
@@ -245,14 +211,11 @@ router.get('/buscar-estudiante/:noControl', autenticarEstudiante, async (req, re
                                  (alumnoResultado.correoInstitucional && req.usuario && alumnoResultado.correoInstitucional.toLowerCase() === String(req.usuario.correo || '').toLowerCase()) ||
                                  (alumnoResultado.noControl && req.usuario && req.usuario.correo && req.usuario.correo.toLowerCase().startsWith(alumnoResultado.noControl.toLowerCase()));
 
-        // ---------------------------------------------------------------------
-        // PASO D: Retornar resultado al frontend con el campo 'origen'
-        // ---------------------------------------------------------------------
         res.status(200).json({
             noControl: alumnoResultado.noControl,
             nombreCompleto: alumnoResultado.nombreCompleto,
             carrera: alumnoResultado.carrera || 'Carrera no especificada',
-            origen: alumnoResultado.origen, // 'Caché', 'API en vivo' o 'BD Local'
+            origen: alumnoResultado.origen,
             esElMismoUsuario: Boolean(esElMismoUsuario)
         });
 
@@ -382,10 +345,10 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
 
         // Si no está registrado en la BD local pero viene en req.body o correo institucional
         if (!noControl && req.body.noControl && String(req.body.noControl).trim() !== '') {
-            noControl = String(req.body.noControl).trim();
+            noControl = String(req.body.noControl).split('@')[0].trim().replace(/^l(?=\d)/i, '');
         }
         if (!noControl && req.usuario && req.usuario.correo) {
-            const posibleMatricula = String(req.usuario.correo).split('@')[0].trim();
+            const posibleMatricula = String(req.usuario.correo).split('@')[0].trim().replace(/^l(?=\d)/i, '');
             if (/^\d+$/.test(posibleMatricula)) {
                 noControl = posibleMatricula;
             }
@@ -441,60 +404,23 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
             }
         }
 
-        // Si no se encontró por ID numérico (ej. es un RFC o código de docente de la API TecNM)
+        // Si no se encontró por ID numérico, buscar únicamente en el catálogo local por RFC o correo.
         if (!idAsesorFinal) {
-            // Intentar buscar en la tabla asesores por correo, o en el caché de docentes para sincronizarlo
-            let docenteApi = null;
-            try {
-                if (fs.existsSync(TecNMAuthService.RUTA_CACHE_DOCENTES)) {
-                    const cacheDocentes = JSON.parse(fs.readFileSync(TecNMAuthService.RUTA_CACHE_DOCENTES, 'utf-8'));
-                    docenteApi = cacheDocentes.find(d => 
-                        String(d.rfc || '').trim().toLowerCase() === idAsesorString.toLowerCase() ||
-                        String(d.no_tarjeta || '').trim() === idAsesorString
-                    );
-                }
-            } catch (_) { }
+            const columnaRfc = await pool.request().query("SELECT COL_LENGTH('asesores','rfc') AS longitud");
+            const tieneRfc = Boolean(columnaRfc.recordset[0] && columnaRfc.recordset[0].longitud);
+            const condicionRfc = tieneRfc ? ' OR UPPER(rfc) = UPPER(@identificador)' : '';
 
-            if (docenteApi) {
-                const nombreDoc = String(docenteApi.nombre_empleado || 'Docente').trim();
-                const apellidosDoc = String(docenteApi.apellidos_empleado || 'TecNM').trim();
-                const correoDoc = String(docenteApi.correo_electronico || `${idAsesorString.toLowerCase()}@chetumal.tecnm.mx`).trim();
-                const deptoNombre = String(docenteApi.descripcion_area || 'Sistemas y Computacion').replace(/^DEPARTAMENTO\s+DE\s+/i, '').trim();
+            const consultaAsesorTexto = await pool.request()
+                .input('identificador', sql.NVarChar(150), idAsesorString)
+                .query(`
+                    SELECT TOP 1 idAsesor
+                    FROM asesores
+                    WHERE correoInstitucional = @identificador
+                       OR correoInstitucional LIKE @identificador + '@%'${condicionRfc}
+                `);
 
-                // Buscar o registrar asesor en la BD local para satisfacer la FK
-                const insertOrGet = await pool.request()
-                    .input('nombre', sql.NVarChar(80), nombreDoc.substring(0, 80))
-                    .input('primerApellido', sql.NVarChar(80), apellidosDoc.substring(0, 80))
-                    .input('correo', sql.NVarChar(150), correoDoc.substring(0, 150))
-                    .input('deptoNombre', sql.NVarChar(120), `%${deptoNombre}%`)
-                    .query(`
-                        DECLARE @idDepto INT;
-                        SELECT TOP 1 @idDepto = idDepartamento FROM departamentos WHERE nombreDepartamento LIKE @deptoNombre;
-                        IF @idDepto IS NULL SET @idDepto = 1;
-
-                        DECLARE @existenteId INT;
-                        SELECT TOP 1 @existenteId = idAsesor FROM asesores WHERE correoInstitucional = @correo;
-
-                        IF @existenteId IS NULL
-                        BEGIN
-                            INSERT INTO asesores (nombre, primerApellido, correoInstitucional, idDepartamento, idNivel)
-                            VALUES (@nombre, @primerApellido, @correo, @idDepto, 1);
-                            SELECT CONVERT(INT, SCOPE_IDENTITY()) AS idAsesor;
-                        END
-                        ELSE
-                        BEGIN
-                            SELECT @existenteId AS idAsesor;
-                        END
-                    `);
-                if (insertOrGet.recordset.length > 0) {
-                    idAsesorFinal = insertOrGet.recordset[0].idAsesor;
-                }
-            } else {
-                // Fallback: tomar el primer asesor disponible de la base de datos local
-                const fallbackAsesor = await pool.request().query('SELECT TOP 1 idAsesor FROM asesores');
-                if (fallbackAsesor.recordset.length > 0) {
-                    idAsesorFinal = fallbackAsesor.recordset[0].idAsesor;
-                }
+            if (consultaAsesorTexto.recordset.length > 0) {
+                idAsesorFinal = consultaAsesorTexto.recordset[0].idAsesor;
             }
         }
 
@@ -538,6 +464,12 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
             // ASOCIACIÓN DE AUTORES: AUTOR PRINCIPAL Y COAUTORES EN trabajoAlumnos
             // =================================================================
             // Función auxiliar para desempaquetar y limpiar números de control de cualquier fuente
+            const normalizarMatricula = (valor) => {
+                const texto = String(valor || '').trim().replace(/[\[\]"'\\]/g, '');
+                const local = texto.includes('@') ? texto.split('@')[0] : texto;
+                return local.replace(/^l(?=\d)/i, '').trim();
+            };
+
             function extraerMatriculasLimpias(fuente) {
                 const resultado = new Set();
                 const procesar = (val) => {
@@ -569,8 +501,8 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
                             return;
                         }
 
-                        // Limpiar corchetes, comillas y barras invertidas que pudieran quedar
-                        const limpia = str.replace(/[\[\]"'\\]/g, '').trim();
+                        // Limpiar corchetes, comillas, prefijo "l" y barras invertidas
+                        const limpia = normalizarMatricula(str);
                         if (limpia && !limpia.startsWith('[') && !limpia.includes('"') && limpia.length <= 20) {
                             resultado.add(limpia);
                         }
@@ -596,61 +528,20 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
             // 2. Iterar sobre TODOS los autores e insertar cada uno en la tabla 'trabajoAlumnos'
             for (const matriculaAutor of listaFinalAutores) {
                 // Asegurar que la matrícula sea siempre un string limpio de un solo alumno (máx 20 caracteres)
-                const matriculaLimpia = String(matriculaAutor || '').replace(/[\[\]"'\\]/g, '').trim();
+                const matriculaLimpia = normalizarMatricula(matriculaAutor);
                 if (!matriculaLimpia || matriculaLimpia.startsWith('[')) continue;
 
                 console.log("Insertando autor:", matriculaLimpia);
 
-                // 1. Verificar si el alumno ya existe en la tabla local 'estudiantes'
+                // 1. El autor debe existir ya en el catálogo local importado.
                 const consultaEst = await new sql.Request(transaction)
                     .input('noControlAutor', sql.NVarChar(50), matriculaLimpia)
                     .query('SELECT noControl FROM estudiantes WHERE noControl = @noControlAutor');
 
-                // Si el alumno viene de la API del TecNM o del caché y aún no está en la BD local,
-                // creamos su registro en 'estudiantes' para cumplir la llave foránea fkTrabajoAlumnosEstudiante
                 if (consultaEst.recordset.length === 0) {
-                    const infoEst = TecNMAuthService.buscarEnCache(matriculaLimpia) || 
-                                    await TecNMAuthService.buscarEnApiEnVivo(matriculaLimpia);
-
-                    const nombreEst = (infoEst && infoEst.nombre && String(infoEst.nombre).trim() !== '') 
-                        ? String(infoEst.nombre).trim() 
-                        : (infoEst && infoEst.nombreCompleto ? String(infoEst.nombreCompleto).split(' ')[0] : 'Estudiante');
-                    const primerApEst = (infoEst && infoEst.primerApellido && String(infoEst.primerApellido).trim() !== '') 
-                        ? String(infoEst.primerApellido).trim() 
-                        : (infoEst && infoEst.nombreCompleto && String(infoEst.nombreCompleto).split(' ')[1] ? String(infoEst.nombreCompleto).split(' ')[1] : 'TecNM');
-                    const segundoApEst = (infoEst && infoEst.segundoApellido && String(infoEst.segundoApellido).trim() !== '') 
-                        ? String(infoEst.segundoApellido).trim() 
-                        : null;
-                    const correoEst = (infoEst && infoEst.correoInstitucional && String(infoEst.correoInstitucional).trim() !== '') 
-                        ? String(infoEst.correoInstitucional).trim() 
-                        : `${matriculaLimpia}@chetumal.tecnm.mx`;
-
-                    // Intentar mapear idCarrera según el catálogo local de carreras
-                    let idCarreraMapeado = 1;
-                    if (infoEst && infoEst.carrera && String(infoEst.carrera).trim() !== '') {
-                        const carreraLimpia = String(infoEst.carrera).trim();
-                        const consultaCarrera = await new sql.Request(transaction)
-                            .input('carreraNombre', sql.NVarChar(150), `%${carreraLimpia}%`)
-                            .query('SELECT TOP 1 idCarrera FROM carreras WHERE nombreLargo LIKE @carreraNombre OR nombreCorto LIKE @carreraNombre');
-                        if (consultaCarrera.recordset.length > 0) {
-                            idCarreraMapeado = consultaCarrera.recordset[0].idCarrera;
-                        }
-                    }
-
-                    await new sql.Request(transaction)
-                        .input('noControl', sql.NVarChar(50), matriculaLimpia)
-                        .input('nombre', sql.NVarChar(100), nombreEst.substring(0, 100))
-                        .input('primerApellido', sql.NVarChar(100), primerApEst.substring(0, 100))
-                        .input('segundoApellido', sql.NVarChar(100), segundoApEst ? segundoApEst.substring(0, 100) : null)
-                        .input('correo', sql.NVarChar(150), correoEst.substring(0, 150))
-                        .input('idCarrera', sql.Int, idCarreraMapeado)
-                        .query(`
-                            IF NOT EXISTS (SELECT 1 FROM estudiantes WHERE noControl = @noControl)
-                            BEGIN
-                                INSERT INTO estudiantes (noControl, nombre, primerApellido, segundoApellido, correoInstitucional, idCarrera)
-                                VALUES (@noControl, @nombre, @primerApellido, @segundoApellido, @correo, @idCarrera);
-                            END
-                        `);
+                    const errorAutor = new Error(`No se ha encontrado al estudiante con matrícula ${matriculaLimpia}.`);
+                    errorAutor.statusCode = 400;
+                    throw errorAutor;
                 }
 
                 // 2. Asociar idTrabajo con noControl en la tabla trabajoAlumnos
@@ -727,8 +618,9 @@ router.post('/subir-trabajo', autenticarEstudiante, middlewareSubidaPDF, async (
             try { fs.unlinkSync(archivo.path); } catch (_) { }
         }
         console.error('Error al registrar el trabajo:', error);
-        return res.status(500).json({
-            mensaje: 'Error interno del servidor al intentar registrar el trabajo.',
+        const statusCode = error.statusCode || 500;
+        return res.status(statusCode).json({
+            mensaje: statusCode === 400 ? error.message : 'Error interno del servidor al intentar registrar el trabajo.',
             error: error.message
         });
     }

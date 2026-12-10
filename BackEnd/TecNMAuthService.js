@@ -124,7 +124,7 @@ class TecNMAuthService {
 
     /**
      * Obtiene la estructura agrupada de Departamentos y Docentes:
-     * Si 'docentes_cache.json' no existe o está vacío, lo descarga primero de la API.
+     * Solo lee 'docentes_cache.json'; no realiza descargas desde la API.
      * Retorna { departamentos: [...], docentes: [...] }
      * 
      * @returns {Promise<{departamentos: string[], docentes: object[]}>}
@@ -142,11 +142,8 @@ class TecNMAuthService {
         }
 
         if (necesitaDescarga) {
-            console.log('[TecNMAuthService] El archivo docentes_cache.json no existe o está vacío. Descargando de la API...');
-            const resultado = await this.descargarYActualizarCacheDocentes();
-            if (!resultado.success) {
-                console.warn('[TecNMAuthService] No se pudo descargar docentes de la API, se continuará con lo disponible.');
-            }
+            // API externa deshabilitada: se continúa sin catálogo local de docentes.
+            console.warn('[TecNMAuthService] docentes_cache.json no existe o está vacío. No se descargará de la API.');
         }
 
         // Leer el archivo de caché

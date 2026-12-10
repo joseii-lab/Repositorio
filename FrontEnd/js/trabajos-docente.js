@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const btnLeer = document.getElementById('btnLeerDocumentoDocente');
         const btnDescargar = document.getElementById('btnDescargarDocumentoDocente');
         const contenedorAcciones = document.getElementById('accionesTrabajoDocente');
-        const esPublicado = (t.estadoPublicacion || '').trim().toLowerCase() === 'publicado';
+        const esPublicado = (t.estadoPublicacion || 'Publicado').trim().toLowerCase() === 'publicado';
         const urlArchivo = t.archivoRuta ? `http://localhost:3000${t.archivoRuta}` : null;
 
         if (esPublicado && urlArchivo) {
@@ -122,17 +122,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try {
-        if (!token) throw new Error('Inicia sesión como docente para consultar tus trabajos.');
-        const respuesta = await fetch('http://localhost:3000/api/docente/mis-trabajos', {
-            headers: { Authorization: `Bearer ${token}` }
-        });
+        const respuesta = await fetch('http://localhost:3000/api/invitado/proyectos-publicos');
         const datos = await respuesta.json();
-        if (!respuesta.ok) throw new Error(datos.mensaje || 'No fue posible consultar los trabajos asignados.');
-        
-        // Al igual que alumnos e invitados, en esta pantalla de búsqueda solo deben mostrarse trabajos ya publicados
-        const todosLosTrabajos = Array.isArray(datos.trabajos) ? datos.trabajos : [];
-        trabajos = todosLosTrabajos.filter(t => (t.estadoPublicacion || '').trim().toLowerCase() === 'publicado');
-        
+        if (!respuesta.ok) throw new Error(datos.mensaje || 'No fue posible consultar los trabajos públicos.');
+
+        trabajos = Array.isArray(datos.proyectosPublicos) ? datos.proyectosPublicos : [];
+
         pintar();
     } catch (error) {
         console.error('Error al cargar trabajos del docente:', error);

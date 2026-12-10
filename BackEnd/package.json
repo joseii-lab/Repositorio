@@ -1,8 +1,6 @@
 {
   "scripts": {
-    "start": "node login.js",
-    "actualizar-cache": "node -e \"Promise.all([require('./TecNMAuthService').descargarYActualizarCacheAlumnos(), require('./TecNMAuthService').descargarYActualizarCacheDocentes()]).then(([a, d]) => console.log('Alumnos:', a, 'Docentes:', d))\"",
-    "actualizar-docentes": "node -e \"require('./TecNMAuthService').descargarYActualizarCacheDocentes().then(r => console.log('Resultado:', r))\""
+    "start": "node login.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

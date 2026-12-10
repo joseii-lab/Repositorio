@@ -109,7 +109,9 @@ app.post('/api/auth/login', async (req, res) => {
 
     // Normalizar el rol solicitado: 'alumno' (default), 'docente' o 'admin'
     const rolSolicitado = String(rol || 'alumno').trim().toLowerCase();
-    const usarApiAuth = String(process.env.USE_API_AUTH).trim().toLowerCase() === 'true';
+    // API externa del TecNM deshabilitada por completo.
+    // Los bloques de la API se conservan como legado oculto, pero nunca se ejecutan.
+    const usarApiAuth = false;
 
     // Diagnóstico: guarda lo que responda la API del TecNM para devolverlo en la respuesta
     let diagnosticoApi = null;
@@ -517,8 +519,11 @@ app.post('/api/auth/login', async (req, res) => {
 
         // Limpiar identificador ingresado para consultar la base de datos local
         let correoBusqueda = String(correo).trim();
+        const parteLocal = correoBusqueda.split('@')[0].trim();
+        const matriculaBusqueda = parteLocal.replace(/^l(?=\d)/i, '');
+        const pareceMatricula = /^\d+$/.test(matriculaBusqueda);
 
-        // Si el usuario ingresó solo el prefijo o RFC sin @, intentar buscarlo por coincidencia o correo institucional
+        // 1) Búsqueda directa por correo institucional
         let consultaUsuarioLocal = await pool.request()
             .input('correoExacto', sql.NVarChar(150), correoBusqueda)
             .input('correoPrefijo', sql.NVarChar(150), `${correoBusqueda}%`)
@@ -530,17 +535,39 @@ app.post('/api/auth/login', async (req, res) => {
                    OR u.correoInstitucional LIKE @correoPrefijo
             `);
 
-        // Si no se encuentra con la búsqueda directa y es docente, intentar buscar por la tabla asesores
-        if (consultaUsuarioLocal.recordset.length === 0 && rolSolicitado === 'docente') {
+        // 2) Alumno: buscar por matrícula aunque el correo local tenga el prefijo "l"
+        if (consultaUsuarioLocal.recordset.length === 0 && rolSolicitado === 'alumno' && pareceMatricula) {
             consultaUsuarioLocal = await pool.request()
-                .input('rfcDoc', sql.NVarChar(100), correoBusqueda)
+                .input('matricula', sql.NVarChar(20), matriculaBusqueda)
                 .query(`
                     SELECT u.idUsuario, u.correoInstitucional, u.contrasenaHash, u.estado, r.codigo as codigoRol, r.nombre as nombreRol
-                    FROM asesores a
-                    INNER JOIN usuarios u ON a.idUsuario = u.idUsuario
+                    FROM estudiantes e
+                    INNER JOIN usuarios u ON e.idUsuario = u.idUsuario
                     INNER JOIN roles r ON u.idRol = r.idRol
-                    WHERE a.correoInstitucional LIKE '%' + @rfcDoc + '%'
+                    WHERE e.noControl = @matricula
+                       OR e.correoInstitucional = @matricula
+                       OR e.correoInstitucional LIKE 'l' + @matricula + '@%'
+                       OR e.correoInstitucional = @matricula + '@chetumal.tecnm.mx'
                 `);
+        }
+
+        // 3) Docente: buscar por RFC (columna rfc) o por correo institucional
+        if (consultaUsuarioLocal.recordset.length === 0 && rolSolicitado === 'docente') {
+            let tieneRfc = false;
+            try {
+                const columnaRfc = await pool.request().query("SELECT COL_LENGTH('asesores','rfc') AS longitud");
+                tieneRfc = Boolean(columnaRfc.recordset[0] && columnaRfc.recordset[0].longitud);
+            } catch (_) { }
+
+            const requestDocente = pool.request().input('rfcDoc', sql.NVarChar(100), correoBusqueda);
+            const condicionRfc = tieneRfc ? ' OR UPPER(a.rfc) = UPPER(@rfcDoc)' : '';
+            consultaUsuarioLocal = await requestDocente.query(`
+                SELECT u.idUsuario, u.correoInstitucional, u.contrasenaHash, u.estado, r.codigo as codigoRol, r.nombre as nombreRol
+                FROM asesores a
+                INNER JOIN usuarios u ON a.idUsuario = u.idUsuario
+                INNER JOIN roles r ON u.idRol = r.idRol
+                WHERE a.correoInstitucional LIKE '%' + @rfcDoc + '%'${condicionRfc}
+            `);
         }
 
         if (consultaUsuarioLocal.recordset.length === 0) {
@@ -558,24 +585,29 @@ app.post('/api/auth/login', async (req, res) => {
 
         const usuario = consultaUsuarioLocal.recordset[0];
 
-        // Validar correspondencia con el rol seleccionado si es admin
-        if (rolSolicitado === 'admin' && usuario.codigoRol !== 'ACT-03') {
-            return res.status(401).json({ mensaje: 'El usuario ingresado no cuenta con privilegios de Administrador.' });
+        // Validar correspondencia estricta entre el rol seleccionado y el rol real de la cuenta
+        const rolEsperado = { alumno: 'ACT-01', docente: 'ACT-02', admin: 'ACT-03' }[rolSolicitado];
+        if (rolEsperado && usuario.codigoRol !== rolEsperado) {
+            return res.status(401).json({
+                mensaje: `El usuario existe, pero no corresponde al rol seleccionado ('${rolSolicitado}').`
+            });
         }
 
         if (usuario.estado !== 'Activo') {
             return res.status(401).json({ mensaje: `Acceso denegado. El estado de la cuenta es: ${usuario.estado}` });
         }
 
-        // Cifrar la contraseña ingresada con SHA-256 para compararla
+        // Cifrar la contraseña ingresada con SHA-256 para compararla.
+        // En docentes se acepta el RFC sin distinguir mayúsculas/minúsculas.
         const contraseñaHashIngresada = crypto.createHash('sha256').update(contraseña).digest('hex');
+        const contraseñaHashMayusculas = rolSolicitado === 'docente'
+            ? crypto.createHash('sha256').update(String(contraseña).toUpperCase()).digest('hex')
+            : null;
 
-        if (contraseñaHashIngresada !== usuario.contrasenaHash) {
+        if (contraseñaHashIngresada !== usuario.contrasenaHash &&
+            contraseñaHashMayusculas !== usuario.contrasenaHash) {
             return res.status(401).json({
-                mensaje: apiNoDisponible
-                    ? 'El servicio del TecNM no está disponible y la contraseña no coincide con la cuenta local de respaldo.'
-                    : 'Credenciales inválidas (contraseña incorrecta)',
-                diagnosticoApi
+                mensaje: 'Credenciales inválidas (contraseña incorrecta)'
             });
         }
 
@@ -715,12 +747,24 @@ app.use('/api/admin', verificarToken, permitirRoles('ACT-03'), rutasAdmin); // <
 app.use('/api/busqueda', busquedaRouter);
 
 // =========================================================================
-// MÓDULO DE DOCENTES Y DEPARTAMENTOS AGRUPADOS (API TECNM + CACHÉ LOCAL)
+// MÓDULO DE DOCENTES Y DEPARTAMENTOS AGRUPADOS (SQL SERVER)
 // =========================================================================
 app.get('/api/docentes/agrupados', async (req, res) => {
     try {
-        const datos = await TecNMAuthService.obtenerDocentesAgrupados();
-        res.status(200).json(datos);
+        const pool = await sql.connect(dbConfig);
+        const resultado = await pool.request().query(`
+            SELECT
+                a.idAsesor AS id,
+                LTRIM(RTRIM(CONCAT(a.nombre, ' ', a.primerApellido, ' ', ISNULL(a.segundoApellido, '')))) AS nombre,
+                d.nombreDepartamento AS departamento
+            FROM asesores a
+            INNER JOIN departamentos d ON d.idDepartamento = a.idDepartamento
+            ORDER BY d.nombreDepartamento ASC, a.nombre ASC, a.primerApellido ASC
+        `);
+
+        const departamentos = [...new Set(resultado.recordset.map(d => d.departamento))]
+            .sort((a, b) => a.localeCompare(b, 'es'));
+        return res.status(200).json({ departamentos, docentes: resultado.recordset });
     } catch (error) {
         console.error('Error al obtener docentes agrupados:', error);
         res.status(500).json({

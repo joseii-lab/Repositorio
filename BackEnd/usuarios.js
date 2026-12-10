@@ -138,6 +138,8 @@ function obtenerDocentesDesdeCache() {
 // Si hay búsqueda, filtra en BD local + caché de la API y limita a MAX_RESULTADOS.
 const MAX_RESULTADOS = 50;
 const MAX_RESULTADOS_SIN_BUSQUEDA = 15;
+// Los registros derivados de la API/caché están ocultos por defecto.
+const MOSTRAR_REGISTROS_CACHE = String(process.env.MOSTRAR_REGISTROS_CACHE || 'false').trim().toLowerCase() === 'true';
 
 router.get('/', verificarAdmin, async (req, res) => {
     try {
@@ -215,7 +217,7 @@ router.get('/', verificarAdmin, async (req, res) => {
         //    - Con filtro de rol pero sin búsqueda: incluir API filtrada, límite MAX_RESULTADOS_SIN_BUSQUEDA
         const hayBusqueda = buscarTerm.length >= 2;
         const hayFiltroRolApi = rolTerm && rolTerm !== 'todos' && (rolTerm.includes('estudiante') || rolTerm.includes('docente'));
-        const incluirApi = hayBusqueda || hayFiltroRolApi;
+        const incluirApi = MOSTRAR_REGISTROS_CACHE && (hayBusqueda || hayFiltroRolApi);
 
         let resultadosApi = [];
 
